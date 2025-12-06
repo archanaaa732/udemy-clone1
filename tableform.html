@@ -1,0 +1,70 @@
+<html>
+<head>
+  <title>Student Registration Form</title>
+</head>
+<body>
+  <h2>Student Registration Form</h2>
+  <form action="#" method="post">
+         <fieldset>
+  <legend><b>Student Registration Form</b></legend>
+     <table cellspacing="10" cellpadding="5">
+      <tr>
+        <td>First Name:</td>
+        <td><input type="text" name="fname" required></td>
+      </tr>
+      <tr>
+        <td>Last Name:</td>
+        <td><input type="text" name="lname" required></td>
+      </tr>
+      <tr>
+        <td>Date of Birth:</td>
+        <td><input type="date" name="dob" required></td>
+      </tr>
+      <tr>
+        <td>Gender:</td>
+        <td>
+          <input type="radio" name="gender" value="Male"> Male
+          <input type="radio" name="gender" value="Female"> Female
+        </td>
+      </tr>
+      <tr>
+        <td>Email:</td>
+        <td><input type="email" name="email" required></td>
+      </tr>
+      <tr>
+        <td>Phone Number:</td>
+        <td><input type="text" name="phone" maxlength="10" required></td>
+      </tr>
+      <tr>
+        <td>Course:</td>
+        <td>
+          <select name="course" required>
+            <option value="">--Select Course--</option>
+            <option value="CSE">CSE</option>
+            <option value="IT">IT</option>
+            <option value="ECE">ECE</option>
+            <option value="EEE">EEE</option>
+          </select>
+        </td>
+      </tr>
+      <tr>
+        <td>Roll Number:</td>
+        <td><input type="text" name="roll" required></td>
+      </tr>
+      <tr>
+        <td>Address:</td>
+        <td><textarea name="address" rows="3" cols="25" required></textarea></td>
+      </tr>
+      <tr>
+        <td colspan="2" align="center">
+          <input type="submit" value="Register">
+          <input type="reset" value="Reset">
+        </td>
+      </tr>
+    </table>
+
+ </fieldset>
+   
+  </form>
+</body>
+</html>

@@ -1,0 +1,2297 @@
+
+<!doctype html>
+<html lang="en-GB">
+
+<head>
+
+	<!-- Geolocation -->
+	<script type="text/javascript">
+		document.addEventListener('DOMContentLoaded', function() { // need footer to be loaded
+
+			const mapOriginalCountryCodeToRegion = {
+				'CA': 'en-ca',
+				'AU': 'en-au',
+				'NZ': 'en-nz',
+				'ZA': 'en-za',
+				'BR': 'en-us',
+				'US': 'en-us',
+				'UM': 'en-us',
+				'GB': 'en-gb',
+				'GG': 'en-gb',
+				'IM': 'en-gb',
+				'JE': 'en-gb',
+				'AT': 'en-eu',
+				'BY': 'en-eu',
+				'BE': 'en-eu',
+				'BA': 'en-eu',
+				'BG': 'en-eu',
+				'HR': 'en-eu',
+				'CY': 'en-eu',
+				'CZ': 'en-eu',
+				'DK': 'en-eu',
+				'EE': 'en-eu',
+				'FI': 'en-eu',
+				'FR': 'en-eu',
+				'DE': 'en-eu',
+				'GI': 'en-eu',
+				'GR': 'en-eu',
+				'VA': 'en-eu',
+				'HU': 'en-eu',
+				'IS': 'en-eu',
+				'IE': 'en-eu',
+				'IT': 'en-eu',
+				'LV': 'en-eu',
+				'LI': 'en-eu',
+				'LT': 'en-eu',
+				'LU': 'en-eu',
+				'MK': 'en-eu',
+				'ME': 'en-eu',
+				'NL': 'en-eu',
+				'NO': 'en-eu',
+				'PL': 'en-eu',
+				'PT': 'en-eu',
+				'RO': 'en-eu',
+				'RS': 'en-eu',
+				'SK': 'en-eu',
+				'SI': 'en-eu',
+				'ES': 'en-eu',
+				'SE': 'en-eu',
+				'CH': 'en-eu',
+				'TR': 'en-eu',
+				'UA': 'en-eu',
+				'BH': 'en-sg',
+				'BD': 'en-sg',
+				'BN': 'en-sg',
+				'KH': 'en-sg',
+				'CN': 'en-sg',
+				'EG': 'en-sg',
+				'HK': 'en-sg',
+				'IN': 'en-sg',
+				'ID': 'en-sg',
+				'IL': 'en-sg',
+				'JP': 'en-sg',
+				'KP': 'en-sg',
+				'KR': 'en-sg',
+				'KW': 'en-sg',
+				'MY': 'en-sg',
+				'MV': 'en-sg',
+				'MM': 'en-sg',
+				'OM': 'en-sg',
+				'PK': 'en-sg',
+				'PH': 'en-sg',
+				'SA': 'en-sg',
+				'SG': 'en-sg',
+				'LK': 'en-sg',
+				'TW': 'en-sg',
+				'TH': 'en-sg',
+				'AE': 'en-sg',
+				'VN': 'en-sg',
+			};
+
+			// Mapping of countryCodes to selling_company_code values
+			const mapRegionToSellingCompany = {
+				'en-nz': 'CHAKLS',
+				'en-ca': 'CHCANS',
+				'en-eu': 'CHEUOS',
+				'en-za': 'CHJBGS',
+				'en-sg': 'CHSINS',
+				'en-au': 'CHSYDS',
+				'en-gb': 'CHUKLS',
+				'en-us': 'CHUSAS'
+			};
+
+			function getRegion(countryCode) {
+				return mapOriginalCountryCodeToRegion[countryCode] || 'en-us';
+			}
+
+			function getSellingCompany(regionCode) {
+				return mapRegionToSellingCompany[regionCode] || 'CHUSAS';
+			}
+
+			var countryCode; // This will be set based on cookie/geolocation, then used later to show relevant cookie consent popup
+
+			// Function to retrieve a cookie by name
+			function getCookieValue(cookieName) {
+				const name = cookieName + '=';
+				const cookieArray = document.cookie.split(';');
+
+				for (let cookie of cookieArray) {
+					cookie = cookie.trim();
+					if (cookie.indexOf(name) === 0) {
+						try {
+							return decodeURIComponent(cookie.substring(name.length));
+						} catch (e) {
+							// Fallback if decoding fails
+							return '';
+						}
+					}
+				}
+				return '';
+			}
+
+			// Check if the geolocation cookie already exists
+			var existingCookie = getCookieValue('geolocation');
+
+			if (existingCookie) {
+				console.log('Using data from existing cookie');
+
+				// Extract cookie values for countryCode and selling_company_code			
+				var existingValues = existingCookie.split('&');
+				var sellingCompanyCodeFromCookie;
+
+				for (var i = 0; i < existingValues.length; i++) {
+					var pair = existingValues[i].split('=');
+					if (pair[0] === 'countryCode') {
+						countryCode = pair[1];
+					} else if (pair[0] === 'selling_company_code') {
+						sellingCompanyCodeFromCookie = pair[1];
+					}
+				}
+
+				handleCountryCode(countryCode, sellingCompanyCodeFromCookie); // Call the function to include the right cookie popup JS
+
+			} else {
+				console.log('Getting user geolocation and setting new cookie');
+
+				// Make the API call to get geolocation data
+				var endpoint = 'https://pro.ip-api.com/json/?fields=status,message,countryCode,continentCode&key=vQlSdGcwYjW6D0A';
+				var xhr = new XMLHttpRequest();
+
+				xhr.onreadystatechange = function() {
+					if (this.readyState === 4 && this.status === 200) {
+						var response = JSON.parse(this.responseText);
+
+						if (response.status !== 'success') {
+							console.log('query failed: ' + response.message);
+							return;
+						} else {
+							// Create geolocation cookie (stores user's countryCode and selling_company_code)
+							var expirationDate = new Date();
+							expirationDate.setDate(expirationDate.getDate() + 30); // Cookie expires in 30 days
+
+							// Get region code for this country
+							var regionCode = getRegion(response.countryCode);
+							console.log('regionCode ', regionCode);
+
+							// Determine selling_company_code based on region
+							var selling_company_code = getSellingCompany(regionCode);
+							console.log('selling_company_code ', selling_company_code);
+
+							// Create the cookie with countryCode and selling_company_code
+							document.cookie = `geolocation=countryCode=${regionCode}&selling_company_code=${selling_company_code}; expires=${expirationDate.toUTCString()}; path=/`;
+
+							handleCountryCode(regionCode, selling_company_code); // Call the function to include the right cookie popup JS
+							console.log('New cookie created');
+						}
+					}
+				};
+				xhr.open('GET', endpoint, true);
+				xhr.send();
+			}
+
+			//// Cookie popups based on geolocation
+			function handleCountryCode(countryCode, sellingCompanyCode) {
+				// console.log('countryCode: ', countryCode);
+
+				window.dataLayer = window.dataLayer || [];
+
+				function gtag() {
+					dataLayer.push(arguments)
+				}
+
+				if (countryCode === 'en-gb' || countryCode === 'en-eu') { // GDPR user (CookieBot)
+					// Google Consent Mode
+					gtag("consent", "default", {
+						ad_personalization: "denied",
+						ad_storage: "denied",
+						ad_user_data: "denied",
+						analytics_storage: "denied",
+						functionality_storage: "denied",
+						personalization_storage: "denied",
+						security_storage: "granted",
+						wait_for_update: 500
+					});
+					gtag("set", "ads_data_redaction", true);
+					gtag("set", "url_passthrough", true);
+
+					// Google Tag Manager
+					(function(w, d, s, l, i) {
+						w[l] = w[l] || [];
+						w[l].push({
+							'gtm.start': new Date().getTime(),
+							event: 'gtm.js'
+						});
+						var f = d.getElementsByTagName(s)[0],
+							j = d.createElement(s),
+							dl = l != 'dataLayer' ? '&l=' + l : '';
+						j.async = true;
+						j.src =
+							'https://www.googletagmanager.com/gtm.js?id=' + i + dl;
+						f.parentNode.insertBefore(j, f);
+					})(window, document, 'script', 'dataLayer', 'GTM-NXJMCX');
+					// End Google Tag Manager
+
+					// Create a new script element
+					var script = document.createElement('script');
+
+					// Set attributes for the script element
+					script.id = 'Cookiebot';
+					script.src = 'https://consent.cookiebot.com/uc.js';
+					script.setAttribute('data-cbid', 'f02e1b7f-5836-4cb9-8c13-b3ab82a8ad8a');
+					script.setAttribute('data-blockingmode', 'auto');
+					script.setAttribute('type', 'text/javascript');
+					script.setAttribute('data-consentmode-defaults', 'disabled');
+
+					// Append the script to the document head
+					document.head.appendChild(script);
+
+				} else { // Non-GDPR user
+					// Google Consent Mode
+					gtag("consent", "default", {
+						ad_personalization: "granted",
+						ad_storage: "granted",
+						ad_user_data: "granted",
+						analytics_storage: "granted",
+						functionality_storage: "granted",
+						personalization_storage: "granted",
+						security_storage: "granted",
+						wait_for_update: 500
+					});
+					gtag("set", "ads_data_redaction", false);
+					gtag("set", "url_passthrough", true);
+
+					// Google Tag Manager
+					(function(w, d, s, l, i) {
+						w[l] = w[l] || [];
+						w[l].push({
+							'gtm.start': new Date().getTime(),
+							event: 'gtm.js'
+						});
+						var f = d.getElementsByTagName(s)[0],
+							j = d.createElement(s),
+							dl = l != 'dataLayer' ? '&l=' + l : '';
+						j.async = true;
+						j.src =
+							'https://www.googletagmanager.com/gtm.js?id=' + i + dl;
+						f.parentNode.insertBefore(j, f);
+					})(window, document, 'script', 'dataLayer', 'GTM-NXJMCX');
+					// End Google Tag Manager
+
+					var basicConsentCookie = getCookieValue('cookie_consent');
+					var cookieContainer = document.getElementById('js_cookie_container');
+
+					if (!basicConsentCookie) {
+						cookieContainer.style.display = 'block';
+					}
+
+					// Set consent cookie
+					function setConsentCookie(value) {
+						var expires = new Date();
+						expires.setTime(expires.getTime() + 31536000000); // 1 year
+						document.cookie = 'cookie_consent=' + value + ';path=/;expires=' + expires.toUTCString();
+						if (cookieContainer) {
+							cookieContainer.style.display = 'none';
+						}
+					}
+
+					document.addEventListener('click', function(event) {
+						if (event.target.id == "js_accept_cookie_button") {
+							setConsentCookie(true);
+						}
+					});
+				}
+
+				// Push platform data to the data layer
+				window.dataLayer.push({
+					'platform': {
+						'countryCode': countryCode,
+						'selling_company_code': sellingCompanyCode
+					}
+				});
+			}
+		});
+	</script>
+	<!-- End Geolocation -->
+
+
+	<meta name='robots' content='index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1' />
+
+	<!-- This site is optimized with the Yoast SEO Premium plugin v26.1 (Yoast SEO v26.1) - https://yoast.com/wordpress/plugins/seo/ -->
+	<title>Best food in India: top dishes you need to try | Contiki</title>
+	<meta name="description" content="Join me in exploring the best food of India (in no particular order) that you need to try on your travels to this diverse country!" />
+	<link rel="canonical" href="https://www.contiki.com/six-two/article/indian-food/" />
+	<meta property="og:locale" content="en_GB" />
+	<meta property="og:type" content="article" />
+	<meta property="og:title" content="Best Food In India: Top Dishes You Need To Try On Your First Visit" />
+	<meta property="og:description" content="Join me in exploring the best food of India (in no particular order) that you need to try on your travels to this diverse country!" />
+	<meta property="og:url" content="https://www.contiki.com/six-two/article/indian-food/" />
+	<meta property="og:site_name" content="six-two by Contiki" />
+	<meta property="article:publisher" content="https://www.facebook.com/contiki" />
+	<meta property="article:modified_time" content="2025-07-24T08:52:43+00:00" />
+	<meta property="og:image" content="https://www.contiki.com/six-two/wp-json/custom/v1/generate-og-image-with-logo/44835" />
+	<meta property="og:image:width" content="3924" />
+	<meta property="og:image:height" content="2211" />
+	<meta property="og:image:type" content="image/jpeg" />
+	<meta name="twitter:card" content="summary_large_image" />
+	<meta name="twitter:site" content="@contiki" />
+	<meta name="twitter:label1" content="Est. reading time" />
+	<meta name="twitter:data1" content="9 minutes" />
+	<script type="application/ld+json" class="yoast-schema-graph">{"@context":"https://schema.org","@graph":[{"@type":"Article","@id":"https://www.contiki.com/six-two/article/indian-food/#article","isPartOf":{"@id":"https://www.contiki.com/six-two/article/indian-food/"},"author":{"name":"Manasi Gadgil","@id":"https://www.contiki.com/six-two/#/schema/person/f5b0e8b773d9ceb551f541402a3248e8"},"headline":"Best Food In India: Top Dishes You Need To Try On Your First Visit","datePublished":"2024-03-20T09:00:00+00:00","dateModified":"2025-07-24T08:52:43+00:00","mainEntityOfPage":{"@id":"https://www.contiki.com/six-two/article/indian-food/"},"wordCount":1878,"publisher":{"@id":"https://www.contiki.com/six-two/#organization"},"image":{"@id":"https://www.contiki.com/six-two/article/indian-food/#primaryimage"},"thumbnailUrl":"https://www.contiki.com/six-two/app/uploads/2024/03/IMG-20240318-WA0007-e1710844435378.jpg","inLanguage":"en-GB"},{"@type":"WebPage","@id":"https://www.contiki.com/six-two/article/indian-food/","url":"https://www.contiki.com/six-two/article/indian-food/","name":"Best food in India: top dishes you need to try | Contiki","isPartOf":{"@id":"https://www.contiki.com/six-two/#website"},"primaryImageOfPage":{"@id":"https://www.contiki.com/six-two/article/indian-food/#primaryimage"},"image":{"@id":"https://www.contiki.com/six-two/article/indian-food/#primaryimage"},"thumbnailUrl":"https://www.contiki.com/six-two/app/uploads/2024/03/IMG-20240318-WA0007-e1710844435378.jpg","datePublished":"2024-03-20T09:00:00+00:00","dateModified":"2025-07-24T08:52:43+00:00","description":"Join me in exploring the best food of India (in no particular order) that you need to try on your travels to this diverse country!","breadcrumb":{"@id":"https://www.contiki.com/six-two/article/indian-food/#breadcrumb"},"inLanguage":"en-GB","potentialAction":[{"@type":"ReadAction","target":["https://www.contiki.com/six-two/article/indian-food/"]}]},{"@type":"ImageObject","inLanguage":"en-GB","@id":"https://www.contiki.com/six-two/article/indian-food/#primaryimage","url":"https://www.contiki.com/six-two/app/uploads/2024/03/IMG-20240318-WA0007-e1710844435378.jpg","contentUrl":"https://www.contiki.com/six-two/app/uploads/2024/03/IMG-20240318-WA0007-e1710844435378.jpg","width":3924,"height":2211,"caption":"Indian Thali dish"},{"@type":"BreadcrumbList","@id":"https://www.contiki.com/six-two/article/indian-food/#breadcrumb","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://www.contiki.com/six-two/"},{"@type":"ListItem","position":2,"name":"Articles","item":"https://www.contiki.com/six-two/article/"},{"@type":"ListItem","position":3,"name":"Best Food In India: Top Dishes You Need To Try On Your First Visit"}]},{"@type":"WebSite","@id":"https://www.contiki.com/six-two/#website","url":"https://www.contiki.com/six-two/","name":"six-two by Contiki","description":"","publisher":{"@id":"https://www.contiki.com/six-two/#organization"},"potentialAction":[{"@type":"SearchAction","target":{"@type":"EntryPoint","urlTemplate":"https://www.contiki.com/six-two/?s={search_term_string}"},"query-input":{"@type":"PropertyValueSpecification","valueRequired":true,"valueName":"search_term_string"}}],"inLanguage":"en-GB"},{"@type":"Organization","@id":"https://www.contiki.com/six-two/#organization","name":"six-two by Contiki","url":"https://www.contiki.com/six-two/","logo":{"@type":"ImageObject","inLanguage":"en-GB","@id":"https://www.contiki.com/six-two/#/schema/logo/image/","url":"https://www.contiki.com/six-two/app/uploads/2023/02/logo-sixtwo-stacked.svg","contentUrl":"https://www.contiki.com/six-two/app/uploads/2023/02/logo-sixtwo-stacked.svg","width":54,"height":48,"caption":"six-two by Contiki"},"image":{"@id":"https://www.contiki.com/six-two/#/schema/logo/image/"},"sameAs":["https://www.facebook.com/contiki","https://x.com/contiki","https://www.instagram.com/contiki/","https://www.pinterest.com/contiki/","https://www.youtube.com/user/contiki","https://www.tiktok.com/@contikitravel"]},{"@type":"Person","@id":"https://www.contiki.com/six-two/#/schema/person/f5b0e8b773d9ceb551f541402a3248e8","name":"Manasi Gadgil","image":{"@type":"ImageObject","inLanguage":"en-GB","@id":"https://www.contiki.com/six-two/#/schema/person/image/","url":"https://secure.gravatar.com/avatar/7517a95d6992cc39f9fde30b46a7e4ac749b13cff19474729df64327db080dd6?s=96&d=mm&r=g","contentUrl":"https://secure.gravatar.com/avatar/7517a95d6992cc39f9fde30b46a7e4ac749b13cff19474729df64327db080dd6?s=96&d=mm&r=g","caption":"Manasi Gadgil"},"url":"https://www.contiki.com/six-two/author/manasi-gadgil/"}]}</script>
+	<!-- / Yoast SEO Premium plugin. -->
+
+
+<link rel='dns-prefetch' href='//www.contiki.com' />
+<link rel='dns-prefetch' href='//lcw.prod.travcorpservices.com' />
+	<style id="critical-header-menu">
+		body,
+		h1,
+		h2,
+		h3,
+		h4,
+		p,
+		figure,
+		blockquote,
+		dl,
+		dd {
+			margin: 0;
+		}
+
+		.header {
+			background-color: #fff;
+			z-index: 13;
+			width: 100%;
+			position: fixed;
+			border-bottom: 1px solid #000;
+			top: 0px;
+		}
+
+		.header__top {
+			margin-left: max(22px, 50% - 700px);
+			margin-right: max(22px, 50% - 700px);
+			max-width: 1400px;
+			display: flex;
+			flex-grow: 1;
+			align-items: center;
+			height: 60px;
+		}
+
+		@media (min-width: 1024px) {
+			.header__top {
+				height: 100px;
+			}
+		}
+
+		.header__logos {
+			display: flex;
+			flex-shrink: 0;
+			align-items: center;
+		}
+
+		.header__secondary-nav {
+			flex-shrink: 0;
+			flex-grow: 1;
+			display: flex;
+			align-items: center;
+			justify-content: flex-end;
+		}
+
+		.header__nav-trigger .icon-burger.hidden,
+		.header__nav-trigger .icon-close.hidden {
+			display: none;
+		}
+
+		.header__nav-trigger {
+			width: 54px;
+		}
+
+		@media (min-width: 1024px) {
+			.header__nav-trigger {
+				display: none;
+			}
+		}
+
+		.header__nav-trigger .icon-burger {
+			background-image: url('/app/themes/theme/assets/images/icon-burger.svg');
+			background-repeat: no-repeat;
+			background-size: contain;
+			height: 30px;
+			width: 30px;
+		}
+
+		.header__nav-trigger .icon-burger,
+		.header__nav-trigger .icon-close {
+			cursor: pointer;
+			display: block;
+			position: relative;
+			height: 30px;
+			width: 30px;
+		}
+
+		@media (min-width: 1024px) {
+			.header-nav__top-level-item:first-of-type {
+				margin-left: 0;
+			}
+		}
+
+		@media (min-width: 1024px) {
+			.header-nav__top-level-item {
+				position: unset;
+				margin-top: 3px;
+				margin-left: 30px;
+				margin-right: 0;
+				display: flex;
+				align-items: center;
+				flex-grow: 1;
+				border-bottom: none;
+			}
+		}
+
+		.header-nav__top-level-item {
+			position: relative;
+			max-width: 540px;
+			margin-left: auto;
+			margin-right: auto;
+		}
+
+		.header-nav__top-level-list {
+			list-style: none;
+			padding-left: 0;
+			margin-top: 0;
+			margin-bottom: 0;
+		}
+
+		.header__nav-wrapper.hidden {
+			display: none;
+		}
+
+		.logged-in .header__nav-wrapper {
+			height: calc(100vh - 106px);
+		}
+
+
+		.header__nav-wrapper {
+			padding: 30px 24px 60px;
+			background-color: #fff;
+			position: absolute;
+			top: 60px;
+			left: 0;
+			width: 100%;
+			height: calc(100vh - 60px);
+			overflow-y: scroll;
+		}
+
+
+		@media (min-width: 576px) {
+			.header__nav-wrapper {
+				top: 80px;
+				height: calc(100vh - 80px);
+			}
+
+			.logged-in .header__nav-wrapper {
+				height: calc(100vh - 126px);
+			}
+		}
+
+		@media (min-width: 783px) {
+			.logged-in .header__nav-wrapper {
+				height: calc(100vh - 112px);
+			}
+		}
+
+
+		@media (min-width: 1024px) {
+			.header-nav__top-level-list {
+				height: 100%;
+				display: flex;
+				justify-content: space-around;
+			}
+
+			.header__nav-wrapper.hidden {
+				display: flex;
+			}
+
+			.logged-in .header__nav-wrapper {
+				height: 100%;
+			}
+
+			.header__nav-wrapper {
+				margin-left: max(22px, 50% - 590px);
+				margin-right: max(22px, 50% - 590px);
+				max-width: 1180px;
+				padding: 0;
+				position: unset;
+				display: flex;
+				-webkit-box-pack: center;
+				-webkit-justify-content: center;
+				-ms-flex-pack: center;
+				justify-content: center;
+				width: 100%;
+				height: 100%;
+				overflow-y: hidden;
+			}
+		}
+
+		.header__logos-item {
+			position: relative;
+			display: block;
+			background-repeat: no-repeat;
+			background-size: contain;
+		}
+
+		@media (min-width: 1024px) {
+			.header-nav__top-level-item>a {
+				padding: 20px 10px;
+				font-weight: 400;
+				border-bottom: 2px solid rgba(0, 0, 0, 0);
+			}
+		}
+
+		.header-nav__top-level-item>a {
+			font-size: 16px;
+			font-weight: 800;
+			color: #000;
+		}
+
+		.header-nav a {
+			display: block;
+			text-decoration: none;
+			padding: 16px 50px 14px 20px;
+			border-radius: 5px 5px 0 0;
+		}
+
+		.header__logos-item--sixtwo {
+			background-image: url('/app/themes/theme/assets/images/logo-sixtwo-stacked.svg');
+			height: 40px;
+			width: 46px;
+		}
+
+		.header__logos-item--contiki {
+			display: none;
+		}
+
+
+		@media (min-width: 576px) {
+			.header__logos-item--contiki {
+				display: block;
+				background-image: url('/app/themes/theme/assets/images/logo-powered-by-contiki.svg');
+				height: 32px;
+				width: 70px;
+				margin-top: 4px;
+				margin-left: 30px;
+
+				&:before {
+					content: '';
+					display: block;
+					position: absolute;
+					height: 50%;
+					top: 25%;
+					left: -16px;
+					background: #333;
+					pointer-events: none;
+					width: 1px;
+				}
+			}
+		}
+
+		@media (min-width: 1024px) {
+			.header__logos-item--contiki {
+				height: 40px;
+				width: 88px;
+			}
+		}
+
+		.searchform__suggestions {
+			display: none;
+		}
+
+
+		.searchform {
+			margin-bottom: 0;
+			position: relative;
+			z-index: 10;
+			display: flex;
+			align-items: center;
+		}
+
+		.searchform__icon {
+			position: absolute;
+			right: 14px;
+			flex-shrink: 0;
+			z-index: 10;
+			display: flex;
+			justify-content: center;
+			align-items: center;
+			width: 40px;
+			height: 40px;
+			cursor: pointer;
+			background-color: #cf0;
+			border-radius: 100%;
+		}
+
+		.searchform__icon::before {
+			content: '';
+			display: block;
+			background: transparent url("/app/themes/theme/assets/images/icon-search.svg") no-repeat center;
+			background-size: contain;
+			width: 20px;
+			height: 20px;
+		}
+
+		.searchform__input {
+			font-family: "Soleil";
+			display: none;
+			padding: 9px 50px 9px 20px;
+			outline: none;
+			border: 1px solid #000;
+			border-radius: 50px;
+			font-size: 14px;
+			z-index: -1;
+			position: absolute;
+			right: 70px;
+			width: calc(100vw - 114px);
+		}
+
+		@media (min-width: 1024px) {
+			.searchform {
+				margin-left: auto;
+			}
+
+			.searchform__icon {
+				background-color: transparent;
+				width: 25px;
+				height: 25px;
+			}
+
+			.searchform__icon::before {
+				width: 30px;
+				height: 30px;
+			}
+
+			.searchform__input {
+				width: 100%;
+				right: 50px;
+				display: block;
+				position: unset;
+			}
+		}
+
+		.visually-hidden,
+		.screen-reader-text {
+			position: absolute !important;
+			overflow: hidden;
+			clip: rect(1px, 1px, 1px, 1px);
+			width: 1px;
+			height: 1px;
+			word-wrap: normal;
+		}
+
+		.icon-fire {
+			display: block;
+			background-image: url('/app/themes/theme/assets/images/icon-flame.svg');
+			background-repeat: no-repeat;
+			background-size: contain;
+			height: 60px;
+			width: 60px;
+		}
+
+		.header__secondary-nav .header__trending {
+			-webkit-flex-shrink: 0;
+			-ms-flex-negative: 0;
+			flex-shrink: 0;
+			margin-left: 30px;
+			display: none;
+			cursor: pointer;
+		}
+
+		@media (min-width: 1024px) {
+			.header__secondary-nav .header__trending {
+				display: block;
+			}
+		}
+
+		a {
+			color: #000;
+		}
+
+		p {
+			line-height: 1.7;
+			font-weight: 400;
+		}
+
+		.site {
+			padding-top: 60px;
+			background-color: #fff;
+			overflow: hidden;
+			min-height: calc(100vh - 500px);
+		}
+
+		@media (min-width: 576px) {
+			.site {
+				padding-top: 80px;
+			}
+		}
+
+		@media (min-width: 1024px) {
+			.site {
+				padding-top: 100px;
+			}
+		}
+
+		/*Homepage*/
+		.block-articles {
+			padding-top: 50px;
+			padding-bottom: 50px;
+		}
+
+		.block-articles__heading {
+			text-align: center;
+			font-size: 28px;
+			font-family: "Soleil", "Arial";
+			font-weight: 700;
+			margin-bottom: 40px;
+		}
+
+
+		/*Single article*/
+		.single-article__heading {
+			margin-top: 0;
+			margin-bottom: 8px;
+		}
+
+		.site>*:first-child:not(.block-hero):not(.block-articles):not(.single-guide__hero):not(.block-voag) {
+			margin-top: 50px;
+		}
+
+		.single-article__header {
+			margin-top: 50px;
+			margin-bottom: 10px;
+			font-family: "Soleil", "Arial";
+		}
+
+		.narrow-container,
+		.block-image {
+			margin-left: max(22px, 50% - 475px);
+			margin-right: max(22px, 50% - 475px);
+			max-width: 950px;
+		}
+
+		.single-article__category {
+			margin-bottom: 10px;
+			text-transform: uppercase;
+		}
+
+		.post__author-byline {
+			margin: .2em 0 .3em;
+			line-height: 1.2;
+			font-style: italic;
+		}
+
+		.sharing-modal.hidden {
+			display: none;
+		}
+
+		.post__byline {
+			position: relative;
+			padding-top: 18px;
+			padding-right: 18px;
+		}
+
+		.post__byline::before {
+			content: "";
+			position: absolute;
+			top: 5px;
+			display: block;
+			width: 50px;
+			height: 2px;
+			background-color: #5a5761;
+		}
+
+		.post__meta {
+			font-size: 14px;
+			margin-top: 20px;
+			margin-bottom: 20px;
+			color: #5a5761;
+		}
+
+		.single-article__header-bottom {
+			display: flex;
+			justify-content: space-between;
+			align-items: flex-end;
+		}
+
+		.post__share {
+			flex-shrink: 0;
+			margin-bottom: 20px;
+		}
+
+		.post__share img {
+			display: inline-block;
+			height: 24px;
+			width: 24px;
+			margin-bottom: -3px;
+		}
+	</style>
+<style id='safe-svg-svg-icon-style-inline-css' type='text/css'>
+.safe-svg-cover{text-align:center}.safe-svg-cover .safe-svg-inside{display:inline-block;max-width:100%}.safe-svg-cover svg{fill:currentColor;height:100%;max-height:100%;max-width:100%;width:100%}
+
+</style>
+<link rel="preload" href="https://www.contiki.com/six-two/app/themes/theme/assets/libraries/keen-slider/keen-slider.min.css?ver=6.8.5" as="style" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://www.contiki.com/six-two/app/themes/theme/assets/libraries/keen-slider/keen-slider.min.css?ver=6.8.5"></noscript><link rel="preload" as="style" href="https://www.contiki.com/six-two/app/themes/theme/build/gulp-output/frontend.build.css?ver=1761582289" onload="this.onload=null;this.rel='stylesheet'"><noscript><link rel="stylesheet" href="https://www.contiki.com/six-two/app/themes/theme/build/gulp-output/frontend.build.css?ver=1761582289"></noscript><script type="text/javascript" id="paws-script-js-extra">
+/* <![CDATA[ */
+var admin = {"ajaxurl":"https:\/\/www.contiki.com\/six-two\/wp\/wp-admin\/admin-ajax.php","templateDirectory":"https:\/\/www.contiki.com\/six-two\/app\/themes\/theme"};
+/* ]]> */
+</script>
+<script type="text/javascript" src="https://www.contiki.com/six-two/app/themes/theme/build/gulp-output/frontend.build.min.js?ver=1761582288" id="paws-script-js"></script>
+<link rel="shortcut icon" type="image/png" href="https://www.contiki.com/six-two/app/themes/theme/assets/images/favicons/favicon.png" /><link rel="shortcut icon" type="image/png" href="https://www.contiki.com/six-two/app/themes/theme/assets/images/favicon.png" /><meta name="author" content="Manasi Gadgil"><script src="https://cdn.optimizely.com/js/25489620052.js"></script><meta name="ai-index" content="true" />
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Which city has the best food in India?","acceptedAnswer":{"@type":"Answer","text":"This question is a fiery topic of debate throughout India. But if you really wanted an answer, I’d have to say Mumbai has the best food in India. Pav bhaji, vada pav, chaat - these are just a few of the popular foods in Mumbai. But what makes this city popular for its food scene is the fact that it’s a melting pot of all cuisines across India. Want a good South Indian dosa? You’ll find it here. Craving some Delhi-style Chole Bhature? You got it.&nbsp;"}},{"@type":"Question","name":"India on your mind?","acceptedAnswer":{"@type":"Answer","text":"Indian cuisine is one of the most popular ones in the world. Sweet, savoury, spicy, tangy - it’s an explosion for your senses. So why not skip the trip to your local curry house tonight, and head instead on our Eternal India trip to taste the best food in India? From touring the streets of Mumbai to even cooking with a local family - we’ll show you the ins and outs of this flavour-packed wonderland. "}}]}</script>
+
+	<meta name="theme-color" content="#fff" />
+	<meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+
+			<!-- Content Rec -->
+		<script type="text/javascript">
+			! function(d, s) {
+				var ip = d.createElement(s);
+				ip.async = 1, s = d.getElementsByTagName(s)[0], ip.src = '//s.emea01.idio.episerver.net/ip.js', s.parentNode.insertBefore(ip, s)
+			}(document, 'script');
+		</script>
+		<!-- End Content Rec -->
+	
+	
+</head>
+
+<body class="wp-singular article-template-default single single-article postid-44835 wp-theme-theme">
+
+	<!-- Google Tag Manager (noscript) -->
+	<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-NXJMCX" height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+	<!-- End Google Tag Manager (noscript) -->
+
+	<a href="#main-content" class="visually-hidden">Skip to main content</a>
+
+	
+	<header class="header" role="banner">
+
+		<div class="header__top max-container">
+
+			<div class="header__nav-trigger js-nav-toggle">
+				<span class="js-nav-open-button icon-burger"></span>
+				<span class="js-nav-close-button icon-close hidden"></span>
+			</div>
+
+			<div class="header__logos">
+				<a class="header__logos-item header__logos-item--sixtwo" href="https://www.contiki.com/six-two/" aria-label="Six-Two by Contiki home"></a>
+				<a class="header__logos-item header__logos-item--contiki" href="https://www.contiki.com/six-two/" aria-label="Six-Two by Contiki home"></a>
+			</div>
+
+			<div class="header__nav-wrapper hidden">
+				<nav class="header-nav" role="navigation">
+
+			<ul class="header-nav__top-level-list">
+		
+			<li class="header-nav__top-level-item">
+				<a href="https://www.contiki.com/six-two/travel-inspiration/">
+					Travel Inspiration				</a>
+			
+											<span class="chevron"></span>
+						<div class="header-nav__second-level-list-wrapper">
+							<ul class="header-nav__second-level-list">
+															<li class="header-nav__second-level-item has-submenu">
+									<a href="https://www.contiki.com/six-two/categories/wanderlust/">
+																					<img src="https://www.contiki.com/six-two/app/uploads/2025/03/icon-wanderlust.svg" alt="Wanderlust icon" height="20px" width="20px" loading="lazy">
+																				Wanderlust									</a>
+			
+																		<span class="chevron"></span>
+									<ul class="header-nav__third-level-list">
+																					<li class="header-nav__third-level-item">
+												<a href="https://www.contiki.com/six-two/categories/hidden-gems/">
+																											<img src="https://www.contiki.com/six-two/app/uploads/2025/03/icon-hidden-gems.svg" alt="Hidden Gems icon" height="20px" width="20px" loading="lazy">
+																										Hidden Gems												</a>
+											</li>
+																					<li class="header-nav__third-level-item">
+												<a href="https://www.contiki.com/six-two/categories/culture/">
+																											<img src="https://www.contiki.com/six-two/app/uploads/2025/03/icon-cultural.svg" alt="Culture icon" height="20px" width="20px" loading="lazy">
+																										Culture												</a>
+											</li>
+																					<li class="header-nav__third-level-item">
+												<a href="https://www.contiki.com/six-two/categories/18-25-travel/">
+																											<img src="https://www.contiki.com/six-two/app/uploads/2025/03/icon-18-25-years-old.svg" alt="18 to 25 icon" height="20px" width="20px" loading="lazy">
+																										18 to 25												</a>
+											</li>
+																			</ul><!-- .header-nav__third-level-list -->
+									
+								</li><!-- .header-nav__second-level-item -->
+
+															<li class="header-nav__second-level-item has-submenu">
+									<a href="https://www.contiki.com/six-two/categories/food-travel/">
+																					<img src="https://www.contiki.com/six-two/app/uploads/2025/03/icon-foodie.svg" alt="Foodie icon" height="20px" width="20px" loading="lazy">
+																				Foodie									</a>
+			
+																		<span class="chevron"></span>
+									<ul class="header-nav__third-level-list">
+																					<li class="header-nav__third-level-item">
+												<a href="https://www.contiki.com/six-two/categories/recipes/">
+																											<img src="https://www.contiki.com/six-two/app/uploads/2025/03/icon-recipes.svg" alt="Recipes icon" height="20px" width="20px" loading="lazy">
+																										Recipes												</a>
+											</li>
+																					<li class="header-nav__third-level-item">
+												<a href="https://www.contiki.com/six-two/categories/food-destinations/">
+																											<img src="https://www.contiki.com/six-two/app/uploads/2025/03/icon-food-destinations.svg" alt="Destinations icon" height="20px" width="20px" loading="lazy">
+																										Destinations												</a>
+											</li>
+																			</ul><!-- .header-nav__third-level-list -->
+									
+								</li><!-- .header-nav__second-level-item -->
+
+															<li class="header-nav__second-level-item has-submenu">
+									<a href="https://www.contiki.com/six-two/categories/travel-tips/">
+																					<img src="https://www.contiki.com/six-two/app/uploads/2025/03/icon-travel-tips.svg" alt="Travel Tips icon" height="20px" width="20px" loading="lazy">
+																				Travel Tips									</a>
+			
+																		<span class="chevron"></span>
+									<ul class="header-nav__third-level-list">
+																					<li class="header-nav__third-level-item">
+												<a href="https://www.contiki.com/six-two/categories/travel-hacks/">
+																											<img src="https://www.contiki.com/six-two/app/uploads/2025/03/icon-hacks.svg" alt="Hacks icon" height="20px" width="20px" loading="lazy">
+																										Hacks												</a>
+											</li>
+																					<li class="header-nav__third-level-item">
+												<a href="https://www.contiki.com/six-two/categories/how-to/">
+																											<img src="https://www.contiki.com/six-two/app/uploads/2025/03/icon-how-to.svg" alt="How to icon" height="20px" width="20px" loading="lazy">
+																										How to												</a>
+											</li>
+																					<li class="header-nav__third-level-item">
+												<a href="https://www.contiki.com/six-two/categories/food-destinations/">
+																											<img src="https://www.contiki.com/six-two/app/uploads/2025/03/icon-food-destinations.svg" alt="Food Destinations icon" height="20px" width="20px" loading="lazy">
+																										Food Destinations												</a>
+											</li>
+																					<li class="header-nav__third-level-item">
+												<a href="https://www.contiki.com/six-two/categories/photography/">
+																											<img src="https://www.contiki.com/six-two/app/uploads/2025/03/icon-photography.svg" alt="Photography icon" height="20px" width="20px" loading="lazy">
+																										Photography												</a>
+											</li>
+																					<li class="header-nav__third-level-item">
+												<a href="https://www.contiki.com/six-two/categories/things-to-do/">
+																											<img src="https://www.contiki.com/six-two/app/uploads/2025/03/icon-things-to-do.svg" alt="Things to do icon" height="20px" width="20px" loading="lazy">
+																										Things to do												</a>
+											</li>
+																					<li class="header-nav__third-level-item">
+												<a href="https://www.contiki.com/six-two/categories/what-to-see/">
+																											<img src="https://www.contiki.com/six-two/app/uploads/2025/03/icon-what-to-see.svg" alt="What to see icon" height="20px" width="20px" loading="lazy">
+																										What to see												</a>
+											</li>
+																					<li class="header-nav__third-level-item">
+												<a href="https://www.contiki.com/six-two/categories/where-to-stay/">
+																											<img src="https://www.contiki.com/six-two/app/uploads/2025/03/icon-where-to-stay.svg" alt="Where to stay icon" height="20px" width="20px" loading="lazy">
+																										Where to stay												</a>
+											</li>
+																			</ul><!-- .header-nav__third-level-list -->
+									
+								</li><!-- .header-nav__second-level-item -->
+
+															<li class="header-nav__second-level-item ">
+									<a href="https://www.contiki.com/six-two/categories/lgbtqia-travel/">
+																					<img src="https://www.contiki.com/six-two/app/uploads/2025/03/icon-lgbtqia-travel.svg" alt="LGBTQIA Travel icon" height="20px" width="20px" loading="lazy">
+																				LGBTQIA Travel									</a>
+			
+									
+								</li><!-- .header-nav__second-level-item -->
+
+															<li class="header-nav__second-level-item has-submenu">
+									<a href="https://www.contiki.com/six-two/categories/pop-culture/">
+																					<img src="https://www.contiki.com/six-two/app/uploads/2025/03/icon-pop-culture.svg" alt="Pop Culture icon" height="20px" width="20px" loading="lazy">
+																				Pop Culture									</a>
+			
+																		<span class="chevron"></span>
+									<ul class="header-nav__third-level-list">
+																					<li class="header-nav__third-level-item">
+												<a href="https://www.contiki.com/six-two/categories/filming-locations/">
+																											<img src="https://www.contiki.com/six-two/app/uploads/2025/03/icon-filming-locations.svg" alt="Filming Locations icon" height="20px" width="20px" loading="lazy">
+																										Filming Locations												</a>
+											</li>
+																					<li class="header-nav__third-level-item">
+												<a href="https://www.contiki.com/six-two/categories/events/">
+																											<img src="https://www.contiki.com/six-two/app/uploads/2025/03/icon-events.svg" alt="Events icon" height="20px" width="20px" loading="lazy">
+																										Events												</a>
+											</li>
+																					<li class="header-nav__third-level-item">
+												<a href="https://www.contiki.com/six-two/categories/pop-culture-quizzes/">
+																											<img src="https://www.contiki.com/six-two/app/uploads/2025/03/icon-pop-culture-quizzes.svg" alt="Pop culture quizzes icon" height="20px" width="20px" loading="lazy">
+																										Pop culture quizzes												</a>
+											</li>
+																			</ul><!-- .header-nav__third-level-list -->
+									
+								</li><!-- .header-nav__second-level-item -->
+
+															<li class="header-nav__second-level-item has-submenu">
+									<a href="https://www.contiki.com/six-two/categories/sustainable-travel/">
+																					<img src="https://www.contiki.com/six-two/app/uploads/2025/03/icon-sustainable-travel.svg" alt="Sustainable travel icon" height="20px" width="20px" loading="lazy">
+																				Sustainable travel									</a>
+			
+																		<span class="chevron"></span>
+									<ul class="header-nav__third-level-list">
+																					<li class="header-nav__third-level-item">
+												<a href="https://www.contiki.com/six-two/categories/people/">
+																											<img src="https://www.contiki.com/six-two/app/uploads/2025/03/icon-people.svg" alt="People icon" height="20px" width="20px" loading="lazy">
+																										People												</a>
+											</li>
+																					<li class="header-nav__third-level-item">
+												<a href="https://www.contiki.com/six-two/categories/planet/">
+																											<img src="https://www.contiki.com/six-two/app/uploads/2025/03/icon-planet.svg" alt="Planet icon" height="20px" width="20px" loading="lazy">
+																										Planet												</a>
+											</li>
+																					<li class="header-nav__third-level-item">
+												<a href="https://www.contiki.com/six-two/categories/wildlife/">
+																											<img src="https://www.contiki.com/six-two/app/uploads/2025/03/icon-wildlife.svg" alt="Wildlife icon" height="20px" width="20px" loading="lazy">
+																										Wildlife												</a>
+											</li>
+																			</ul><!-- .header-nav__third-level-list -->
+									
+								</li><!-- .header-nav__second-level-item -->
+
+															<li class="header-nav__second-level-item ">
+									<a href="https://www.contiki.com/six-two/categories/the-travel-project/">
+																					<img src="https://www.contiki.com/six-two/app/uploads/2025/03/icon-travel-project.svg" alt="Travel Project icon" height="20px" width="20px" loading="lazy">
+																				Travel Project									</a>
+			
+									
+								</li><!-- .header-nav__second-level-item -->
+
+															<li class="header-nav__second-level-item ">
+									<a href="https://www.contiki.com/six-two/categories/real-life-stories/">
+																					<img src="https://www.contiki.com/six-two/app/uploads/2025/03/icon-real-life-stories.svg" alt="Real life stories icon" height="20px" width="20px" loading="lazy">
+																				Real life stories									</a>
+			
+									
+								</li><!-- .header-nav__second-level-item -->
+
+															<li class="header-nav__second-level-item has-submenu">
+									<a href="https://www.contiki.com/six-two/categories/trip-types/">
+																					<img src="https://www.contiki.com/six-two/app/uploads/2025/03/icon-trip-types.svg" alt="Trip types icon" height="20px" width="20px" loading="lazy">
+																				Trip types									</a>
+			
+																		<span class="chevron"></span>
+									<ul class="header-nav__third-level-list">
+																					<li class="header-nav__third-level-item">
+												<a href="https://www.contiki.com/six-two/categories/adventure/">
+																											<img src="https://www.contiki.com/six-two/app/uploads/2025/03/icon-adventure.svg" alt="Adventure icon" height="20px" width="20px" loading="lazy">
+																										Adventure												</a>
+											</li>
+																					<li class="header-nav__third-level-item">
+												<a href="https://www.contiki.com/six-two/categories/cycling/">
+																											<img src="https://www.contiki.com/six-two/app/uploads/2025/03/icon-cycling.svg" alt="Cycling icon" height="20px" width="20px" loading="lazy">
+																										Cycling												</a>
+											</li>
+																					<li class="header-nav__third-level-item">
+												<a href="https://www.contiki.com/six-two/categories/train-travel/">
+																											<img src="https://www.contiki.com/six-two/app/uploads/2025/03/icon-train-travel.svg" alt="Train Travel icon" height="20px" width="20px" loading="lazy">
+																										Train Travel												</a>
+											</li>
+																					<li class="header-nav__third-level-item">
+												<a href="https://www.contiki.com/six-two/categories/sailing/">
+																											<img src="https://www.contiki.com/six-two/app/uploads/2025/03/icon-sailing.svg" alt="Sailing icon" height="20px" width="20px" loading="lazy">
+																										Sailing												</a>
+											</li>
+																					<li class="header-nav__third-level-item">
+												<a href="https://www.contiki.com/six-two/categories/solo-travel/">
+																											<img src="https://www.contiki.com/six-two/app/uploads/2025/03/icon-solo-travel.svg" alt="Solo Travel icon" height="20px" width="20px" loading="lazy">
+																										Solo Travel												</a>
+											</li>
+																					<li class="header-nav__third-level-item">
+												<a href="https://www.contiki.com/six-two/categories/wellness/">
+																											<img src="https://www.contiki.com/six-two/app/uploads/2025/03/icon-wellness.svg" alt="Wellness icon" height="20px" width="20px" loading="lazy">
+																										Wellness												</a>
+											</li>
+																			</ul><!-- .header-nav__third-level-list -->
+									
+								</li><!-- .header-nav__second-level-item -->
+
+														</ul><!-- .header-nav__second-level-list -->
+						</div><!-- .header-nav__second-level-list-wrapper -->
+
+					
+			</li><!-- .header-nav__top-level-item -->
+
+		
+			<li class="header-nav__top-level-item">
+				<a href="https://www.contiki.com/six-two/guides/">
+					Travel Guides				</a>
+			
+											<span class="chevron"></span>
+						<div class="header-nav__second-level-list-wrapper">
+							<ul class="header-nav__second-level-list">
+															<li class="header-nav__second-level-item ">
+									<a href="https://www.contiki.com/six-two/guides/africa/">
+																					<img src="https://www.contiki.com/six-two/app/uploads/2025/03/icon-africa.svg" alt="Africa icon" height="20px" width="20px" loading="lazy">
+																				Africa									</a>
+			
+									
+								</li><!-- .header-nav__second-level-item -->
+
+															<li class="header-nav__second-level-item ">
+									<a href="https://www.contiki.com/six-two/guides/asia/">
+																					<img src="https://www.contiki.com/six-two/app/uploads/2025/03/icon-asia.svg" alt="Asia icon" height="20px" width="20px" loading="lazy">
+																				Asia									</a>
+			
+									
+								</li><!-- .header-nav__second-level-item -->
+
+															<li class="header-nav__second-level-item ">
+									<a href="https://www.contiki.com/six-two/guides/australia/">
+																					<img src="https://www.contiki.com/six-two/app/uploads/2025/03/icon-australia.svg" alt="Australia icon" height="20px" width="20px" loading="lazy">
+																				Australia									</a>
+			
+									
+								</li><!-- .header-nav__second-level-item -->
+
+															<li class="header-nav__second-level-item ">
+									<a href="https://www.contiki.com/six-two/guides/europe/">
+																					<img src="https://www.contiki.com/six-two/app/uploads/2025/03/icon-europe.svg" alt="Europe icon" height="20px" width="20px" loading="lazy">
+																				Europe									</a>
+			
+									
+								</li><!-- .header-nav__second-level-item -->
+
+															<li class="header-nav__second-level-item ">
+									<a href="https://www.contiki.com/six-two/guides/new-zealand/">
+																					<img src="https://www.contiki.com/six-two/app/uploads/2025/03/icon-new-zealand.svg" alt="New Zealand icon" height="20px" width="20px" loading="lazy">
+																				New Zealand									</a>
+			
+									
+								</li><!-- .header-nav__second-level-item -->
+
+															<li class="header-nav__second-level-item ">
+									<a href="https://www.contiki.com/six-two/guides/north-america/">
+																					<img src="https://www.contiki.com/six-two/app/uploads/2025/03/icon-north-america.svg" alt="North America icon" height="20px" width="20px" loading="lazy">
+																				North America									</a>
+			
+									
+								</li><!-- .header-nav__second-level-item -->
+
+															<li class="header-nav__second-level-item ">
+									<a href="https://www.contiki.com/six-two/guides/south-america/">
+																					<img src="https://www.contiki.com/six-two/app/uploads/2025/03/icon-south-america.svg" alt="South America icon" height="20px" width="20px" loading="lazy">
+																				South America									</a>
+			
+									
+								</li><!-- .header-nav__second-level-item -->
+
+														</ul><!-- .header-nav__second-level-list -->
+						</div><!-- .header-nav__second-level-list-wrapper -->
+
+					
+			</li><!-- .header-nav__top-level-item -->
+
+		
+			<li class="header-nav__top-level-item">
+				<a href="https://www.contiki.com/six-two/travel-contiki/">
+					Travel Contiki				</a>
+			
+											<span class="chevron"></span>
+						<div class="header-nav__second-level-list-wrapper">
+							<ul class="header-nav__second-level-list">
+															<li class="header-nav__second-level-item ">
+									<a href="https://www.contiki.com/six-two/my-contiki-story/">
+																					<img src="https://www.contiki.com/six-two/app/uploads/2025/03/icon-my-contiki-story.svg" alt="My Contiki story icon" height="20px" width="20px" loading="lazy">
+																				My Contiki story									</a>
+			
+									
+								</li><!-- .header-nav__second-level-item -->
+
+															<li class="header-nav__second-level-item ">
+									<a href="https://www.contiki.com/six-two/only-on-contiki/">
+																					<img src="https://www.contiki.com/six-two/app/uploads/2025/03/icon-on-contiki.svg" alt="Only on Contiki icon" height="20px" width="20px" loading="lazy">
+																				Only on Contiki									</a>
+			
+									
+								</li><!-- .header-nav__second-level-item -->
+
+														</ul><!-- .header-nav__second-level-list -->
+						</div><!-- .header-nav__second-level-list-wrapper -->
+
+					
+			</li><!-- .header-nav__top-level-item -->
+
+				</ul>
+	
+</nav>			</div>
+
+			<div class="header__secondary-nav">
+				<div class="header__search">
+
+<form role="search" method="get" class="searchform closed" action="https://www.contiki.com/six-two/">
+
+	<label class="screen-reader-text" for="s">Search</label>
+	<span class="searchform__icon"></span>
+	<input type="search" class="searchform__input" value="" name="s" autocomplete="off" placeholder="Search" />
+
+	<div class="searchform__suggestions">
+
+					<div class="searchform__suggestions-inner tag-suggestions">
+				<span class="searchform__suggestions-heading">Popular tags</span>
+
+				<ul class="searchform__suggestions-list">
+
+											<li class="searchform__suggestions-list-item">
+							<a href="https://www.contiki.com/six-two/search/food" class="searchform__suggestions-list-link">Food & Drink</a>
+						</li>
+											<li class="searchform__suggestions-list-item">
+							<a href="https://www.contiki.com/six-two/search/what+to+pack" class="searchform__suggestions-list-link">What to pack</a>
+						</li>
+											<li class="searchform__suggestions-list-item">
+							<a href="https://www.contiki.com/six-two/search/city+guides" class="searchform__suggestions-list-link">City Guides</a>
+						</li>
+											<li class="searchform__suggestions-list-item">
+							<a href="https://www.contiki.com/six-two/search/film" class="searchform__suggestions-list-link">Film</a>
+						</li>
+											<li class="searchform__suggestions-list-item">
+							<a href="https://www.contiki.com/six-two/search/travel+hacks" class="searchform__suggestions-list-link">Travel Hacks</a>
+						</li>
+											<li class="searchform__suggestions-list-item">
+							<a href="https://www.contiki.com/six-two/search/gear" class="searchform__suggestions-list-link">Gear</a>
+						</li>
+											<li class="searchform__suggestions-list-item">
+							<a href="https://www.contiki.com/six-two/search/health" class="searchform__suggestions-list-link">Health</a>
+						</li>
+											<li class="searchform__suggestions-list-item">
+							<a href="https://www.contiki.com/six-two/search/music" class="searchform__suggestions-list-link">Music</a>
+						</li>
+					
+				</ul>
+			</div>
+		
+					<div class="searchform__suggestions-inner destination-suggestions">
+				<span class="searchform__suggestions-heading">Destinations</span>
+
+				<ul class="searchform__suggestions-list">
+
+											<li class="searchform__suggestions-list-item">
+							<a href="https://www.contiki.com/six-two/region/europe/" class="searchform__suggestions-list-link">Europe</a>
+						</li>
+											<li class="searchform__suggestions-list-item">
+							<a href="https://www.contiki.com/six-two/region/asia/" class="searchform__suggestions-list-link">Asia</a>
+						</li>
+											<li class="searchform__suggestions-list-item">
+							<a href="https://www.contiki.com/six-two/country/australia/" class="searchform__suggestions-list-link">Australia</a>
+						</li>
+											<li class="searchform__suggestions-list-item">
+							<a href="https://www.contiki.com/six-two/country/new-zealand/" class="searchform__suggestions-list-link">New Zealand</a>
+						</li>
+											<li class="searchform__suggestions-list-item">
+							<a href="https://www.contiki.com/six-two/region/north-america/" class="searchform__suggestions-list-link">North America</a>
+						</li>
+											<li class="searchform__suggestions-list-item">
+							<a href="https://www.contiki.com/six-two/region/latin-america/" class="searchform__suggestions-list-link">Latin America</a>
+						</li>
+											<li class="searchform__suggestions-list-item">
+							<a href="https://www.contiki.com/six-two/country/canada/" class="searchform__suggestions-list-link">Canada</a>
+						</li>
+											<li class="searchform__suggestions-list-item">
+							<a href="https://www.contiki.com/six-two/region/africa/" class="searchform__suggestions-list-link">Africa</a>
+						</li>
+					
+				</ul>
+			</div>
+		
+	</div>
+
+</form></div>
+									<a href="https://www.contiki.com/six-two/categories/trending/" class="header__trending" aria-label="Trending"><span class="icon-fire"></span></a>
+							</div>
+		</div>
+
+
+					<div class="progress-bar-wrapper">
+				<div id="progress-bar"></div>
+			</div>
+		
+	</header>
+
+	<div class="site" id="main-content">
+<div class="single-article__header narrow-container">
+
+	
+<div
+	class="sharing-modal hidden"
+	id="js-modal"
+>
+	<div class="sharing-modal__inner">
+
+		<div class="sharing-modal__header">
+
+			<p class="sharing-modal__heading">
+				Send to
+			</p>
+
+			<button
+				class="sharing-modal__close"
+				id="js-modal-close"
+				type="button"
+				aria-label="Close"
+			>
+				<span></span>
+			</button>
+
+		</div>
+
+		<div class="sharing-modal__content">
+			<ul class="sharing-modal__content-list">
+
+				<li class="sharing-modal__content-list-item">
+					<div class="sharing-modal__content-copy" data-item-type="Navigation" data-item-name="copy-link">
+						<span class="social-icon social-icon--copy">
+							<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24">
+								<path d="M13.723 18.654l-3.61 3.609c-2.316 2.315-6.063 2.315-8.378 0-1.12-1.118-1.735-2.606-1.735-4.188 0-1.582.615-3.07 1.734-4.189l4.866-4.865c2.355-2.355 6.114-2.262 8.377 0 .453.453.81.973 1.089 1.527l-1.593 1.592c-.18-.613-.5-1.189-.964-1.652-1.448-1.448-3.93-1.51-5.439-.001l-.001.002-4.867 4.865c-1.5 1.499-1.5 3.941 0 5.44 1.517 1.517 3.958 1.488 5.442 0l2.425-2.424c.993.284 1.791.335 2.654.284zm.161-16.918l-3.574 3.576c.847-.05 1.655 0 2.653.283l2.393-2.389c1.498-1.502 3.94-1.5 5.44-.001 1.517 1.518 1.486 3.959 0 5.442l-4.831 4.831-.003.002c-1.438 1.437-3.886 1.552-5.439-.002-.473-.474-.785-1.042-.956-1.643l-.084.068-1.517 1.515c.28.556.635 1.075 1.088 1.528 2.245 2.245 6.004 2.374 8.378 0l4.832-4.831c2.314-2.316 2.316-6.062-.001-8.377-2.317-2.321-6.067-2.313-8.379-.002z" fill="#FFFFFF"/>
+							</svg>
+						</span>
+						Copy link
+						<textarea id="js-copy-url" class="visually-hidden">https://www.contiki.com/six-two/article/indian-food/</textarea>
+						<p id="js-copy-confirmation">Copied to clipboard!</p>
+					</div>
+				</li>
+			
+				<li class="sharing-modal__content-list-item">
+					<a
+						href="https://wa.me/?text=https://www.contiki.com/six-two/article/indian-food/"
+						target="_blank"
+						class="sharing-modal__content-link"
+						data__link-name="whatsapp"
+					>
+						<span class="social-icon social-icon--whatsapp">
+							<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path d="M.057 24l1.687-6.163c-1.041-1.804-1.588-3.849-1.587-5.946.003-6.556 5.338-11.891 11.893-11.891 3.181.001 6.167 1.24 8.413 3.488 2.245 2.248 3.481 5.236 3.48 8.414-.003 6.557-5.338 11.892-11.893 11.892-1.99-.001-3.951-.5-5.688-1.448l-6.305 1.654zm6.597-3.807c1.676.995 3.276 1.591 5.392 1.592 5.448 0 9.886-4.434 9.889-9.885.002-5.462-4.415-9.89-9.881-9.892-5.452 0-9.887 4.434-9.889 9.884-.001 2.225.651 3.891 1.746 5.634l-.999 3.648 3.742-.981zm11.387-5.464c-.074-.124-.272-.198-.57-.347-.297-.149-1.758-.868-2.031-.967-.272-.099-.47-.149-.669.149-.198.297-.768.967-.941 1.165-.173.198-.347.223-.644.074-.297-.149-1.255-.462-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.297-.347.446-.521.151-.172.2-.296.3-.495.099-.198.05-.372-.025-.521-.075-.148-.669-1.611-.916-2.206-.242-.579-.487-.501-.669-.51l-.57-.01c-.198 0-.52.074-.792.372s-1.04 1.016-1.04 2.479 1.065 2.876 1.213 3.074c.149.198 2.095 3.2 5.076 4.487.709.306 1.263.489 1.694.626.712.226 1.36.194 1.872.118.571-.085 1.758-.719 2.006-1.413.248-.695.248-1.29.173-1.414z" fill="#FFFFFF"/></svg>
+						</span>
+						WhatsApp
+					</a>
+				</li>
+				
+				<li class="sharing-modal__content-list-item">
+					<a
+						href="https://www.facebook.com/sharer.php?u=https://www.contiki.com/six-two/article/indian-food/"
+						target="_blank"
+						class="sharing-modal__content-link"
+						data__link-name="facebook"
+						data-wpel-link="internal"
+					>
+						<span class="social-icon social-icon--facebook">
+							<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path d="M9 8h-3v4h3v12h5v-12h3.642l.358-4h-4v-1.667c0-.955.192-1.333 1.115-1.333h2.885v-5h-3.808c-3.596 0-5.192 1.583-5.192 4.615v3.385z" fill="#FFFFFF"/></svg>
+						</span>
+						Facebook
+					</a>
+				</li>
+
+				<li class="sharing-modal__content-list-item">
+					<a
+						href="#"
+						id="emailLink"
+						class="sharing-modal__content-link"
+						data__link-name="email"
+					>
+						<span class="social-icon social-icon--email">
+							<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path d="M0 3v18h24v-18h-24zm21.518 2l-9.518 7.713-9.518-7.713h19.036zm-19.518 14v-11.817l10 8.104 10-8.104v11.817h-20z" fill="#FFFFFF"/></svg>
+						</span>
+						Email
+					</a>
+					<script>
+						document.getElementById('emailLink').addEventListener('click', function() {
+							var permalink = encodeURIComponent('https://www.contiki.com/six-two/article/indian-food/');
+							var emailBody = 'Check out this link: ' + permalink;
+							var mailtoLink = 'mailto:?body=' + emailBody;
+
+							window.location.href = mailtoLink;
+						});
+					</script>
+				</li>
+
+			</ul>
+		</div>
+
+	</div>
+</div>
+			<p class="single-article__category">
+			<a href="https://www.contiki.com/six-two/categories/food-travel/" class="single-article__category-link">Food travel</a>
+		</p>
+	
+	<h1 class="single-article__heading">Best Food In India: Top Dishes You Need To Try On Your First Visit</h1>
+
+	<div class="single-article__header-bottom">
+
+		<div class="post__byline">
+			<p class="post__author">By
+				<a href="https://www.contiki.com/six-two/author/manasi-gadgil/" class="post__author-link" data-item-type="Navigation" data-item-name="author">Manasi Gadgil</a>
+			</p>
+
+							<p class="post__author-byline">Product copywriter for Contiki, Manasi loves a good film, funky bops, and all-things-food. Currently based in London.</p>
+			
+			<p class="post__meta">Published on Mar 20, 2024 | Updated on December 20, 2024 | <span class="read-time">9 min</span></p>
+		</div>
+
+		<div class="post__share" id="js-modal-trigger">
+			<img src="https://www.contiki.com/six-two/app/themes/theme/assets/images/icon-share.svg" alt="Sharing icons" height="24" width="24" loading="lazy">
+			<span>Share</span>
+		</div>
+	</div>
+
+	
+	
+</div>
+
+<div class="single-article__content">
+
+			<div class="single-article__image-wrapper container">
+			<img class="single-article__image"
+				src="https://www.contiki.com/six-two/images/width=1180,height=710,crop=1/2024/03/IMG-20240318-WA0007-e1710844435378.jpg"
+				alt="Indian Thali dish"
+				srcset="https://www.contiki.com/six-two/images/width=500,height=300,crop=1/2024/03/IMG-20240318-WA0007-e1710844435378.jpg 500w,
+						https://www.contiki.com/six-two/images/width=800,height=480,crop=1/2024/03/IMG-20240318-WA0007-e1710844435378.jpg 800w,
+						https://www.contiki.com/six-two/images/width=1180,height=710,crop=1/2024/03/IMG-20240318-WA0007-e1710844435378.jpg 1180w"
+				sizes="
+					(min-width: 1200px) 1180px, 
+					100vw"
+				height="710"
+				width="1180" />
+							<span class="single-article__image-credit">Photo: Contiki</span>
+					</div>
+	
+	
+
+	
+<p class="block-paragraph">From chilli-infused curries to cinnamon-infused desserts, Indian cuisine is a dance between flavour and spice. Much like the country itself, the cuisine is a funfair for your senses too. Whether it’s a steaming hot cup of chai from a street stall or a wholesome home-cooked meal &#8211; every bite is packed with love, passion, and flavour. But that’s not all.</p>
+
+
+
+<p class="block-paragraph">One of the best things about Indian cuisine is the fact that no matter what your dietary requirements are &#8211; whether you’re a vegetarian, vegan or a meat-lover, you’ll have plenty of options to satisfy your cravings. Now that’s a quality you don’t find in most other cuisines!</p>
+
+
+
+<p class="block-paragraph">So, join me in exploring the best food of <a data-item-type="Navigation" data-item-name="internal-link|paragraph-link" href="https://www.contiki.com/en-au/destinations/asia/india">India</a> (in no particular order) that you need to try on your travels to this diverse country.&nbsp;</p>
+
+
+
+	<div class="trip-card cta has-gallery">
+		<a href="https://www.contiki.com/tours/eternal-india" target="_blank" class="trip-card__link">
+
+							<div class="trip-card__gallery keen-slider js-trip-gallery">
+											<div class="trip-card__image-wrapper keen-slider__slide">
+														<img
+								class="trip-card__image"
+								src="http://content1.travcorpservices.com/media/511fjg3n/dsc04836.jpg?width=380&#038;height=213&#038;quality=80"
+								alt="Five happy travellers standing with their arms up in the air in front of a local building in Delhi, India"
+								width="350"
+								height="200">
+						</div>
+											<div class="trip-card__image-wrapper keen-slider__slide">
+														<img
+								class="trip-card__image"
+								src="http://content1.travcorpservices.com/media/gk5haqvd/untitled_1-1-10.jpg?width=380&#038;height=213&#038;quality=80"
+								alt="Four travellers walking through a local market stall with dried chillis in Delhi, India"
+								width="350"
+								height="200">
+						</div>
+											<div class="trip-card__image-wrapper keen-slider__slide">
+														<img
+								class="trip-card__image"
+								src="http://content1.travcorpservices.com/media/xd2hhecn/dsc05410-1.jpg?width=380&#038;height=213&#038;quality=80"
+								alt="Traveller having a Rickshaw ride in Delhi, India"
+								width="350"
+								height="200">
+						</div>
+											<div class="trip-card__image-wrapper keen-slider__slide">
+														<img
+								class="trip-card__image"
+								src="http://content1.travcorpservices.com/media/bu1nlqyy/dsc03037.jpg?width=380&#038;height=213&#038;quality=80"
+								alt="Three travellers taking a selfie with the Taj Mahal in the background in Agra, India"
+								width="350"
+								height="200">
+						</div>
+											<div class="trip-card__image-wrapper keen-slider__slide">
+														<img
+								class="trip-card__image"
+								src="http://content1.travcorpservices.com/media/mcydpdvb/dsc02572.jpg?width=380&#038;height=213&#038;quality=80"
+								alt="Traveller at Agra Fort in India"
+								width="350"
+								height="200">
+						</div>
+									</div>
+			
+
+			<div class="trip-card__content">
+				<div class="trip-card__content-header">
+					<p class="trip-card__content-header-title">Eternal India</p>
+				</div>
+
+				<div class="trip-card__content-footer">
+					<div class="trip-card__details">
+						<div class="detail">
+							<span class="detail__number">12</span>
+							<span class="detail__text">days</span>
+						</div>
+						<div class="detail">
+							<span class="detail__number">1</span>
+							<span class="detail__text">country</span>
+						</div>
+					</div>
+					<div class="trip-card__button">View trip</div>
+				</div>
+
+				
+				<div class="trip-card__bottom">Exclusively for 18-35 year olds</div>
+			</div>
+
+		</a>
+	</div>
+
+
+
+
+<h2 class="block-heading block-heading wp-block-heading" id="h-1-pani-puri">1. Pani Puri</h2>
+
+
+
+<p class="block-paragraph">This crunchy, refreshing dish is the G.O.A.T. of Indian street food. No matter where you go in India, you’ll find street vendors with their mountain of Puris. We love it so much, we’ve given it nicknames: Golgappa &amp; Puchka. These spheres of delight are hollow balls of fried dough, cracked open from the top, and filled with a warm stuffing of potatoes and chickpeas.</p>
+
+
+
+<p class="block-paragraph">But that’s not it. They’re then filled with spiced ‘Pani’ (spiced water). Spicy, tangy, sweet, zesty &#8211; it’s a flavour explosion. And if you’re a bit doubtful about the spice level, don’t worry. You’ll be greeted at every Pani Puri stall with the question “Sweet, medium, spicy?”.</p>
+
+
+
+<blockquote class="instagram-media" data-instgrm-permalink="https://www.instagram.com/p/CsloY5pPDlw/?utm_source=ig_embed&amp;utm_campaign=loading" data-instgrm-version="14" style=" background:#FFF; border:0; border-radius:3px; box-shadow:0 0 1px 0 rgba(0,0,0,0.5),0 1px 10px 0 rgba(0,0,0,0.15); margin: 1px; max-width:540px; min-width:326px; padding:0; width:99.375%; width:-webkit-calc(100% - 2px); width:calc(100% - 2px);"><div style="padding:16px;"> <a href="https://www.instagram.com/p/CsloY5pPDlw/?utm_source=ig_embed&amp;utm_campaign=loading" style=" background:#FFFFFF; line-height:0; padding:0 0; text-align:center; text-decoration:none; width:100%;" target="_blank" rel="noopener"> <div style=" display: flex; flex-direction: row; align-items: center;"> <div style="background-color: #F4F4F4; border-radius: 50%; flex-grow: 0; height: 40px; margin-right: 14px; width: 40px;"></div> <div style="display: flex; flex-direction: column; flex-grow: 1; justify-content: center;"> <div style=" background-color: #F4F4F4; border-radius: 4px; flex-grow: 0; height: 14px; margin-bottom: 6px; width: 100px;"></div> <div style=" background-color: #F4F4F4; border-radius: 4px; flex-grow: 0; height: 14px; width: 60px;"></div></div></div><div style="padding: 19% 0;"></div> <div style="display:block; height:50px; margin:0 auto 12px; width:50px;"><svg width="50px" height="50px" viewBox="0 0 60 60" version="1.1" xmlns="https://www.w3.org/2000/svg" xmlns:xlink="https://www.w3.org/1999/xlink"><g stroke="none" stroke-width="1" fill="none" fill-rule="evenodd"><g transform="translate(-511.000000, -20.000000)" fill="#000000"><g><path d="M556.869,30.41 C554.814,30.41 553.148,32.076 553.148,34.131 C553.148,36.186 554.814,37.852 556.869,37.852 C558.924,37.852 560.59,36.186 560.59,34.131 C560.59,32.076 558.924,30.41 556.869,30.41 M541,60.657 C535.114,60.657 530.342,55.887 530.342,50 C530.342,44.114 535.114,39.342 541,39.342 C546.887,39.342 551.658,44.114 551.658,50 C551.658,55.887 546.887,60.657 541,60.657 M541,33.886 C532.1,33.886 524.886,41.1 524.886,50 C524.886,58.899 532.1,66.113 541,66.113 C549.9,66.113 557.115,58.899 557.115,50 C557.115,41.1 549.9,33.886 541,33.886 M565.378,62.101 C565.244,65.022 564.756,66.606 564.346,67.663 C563.803,69.06 563.154,70.057 562.106,71.106 C561.058,72.155 560.06,72.803 558.662,73.347 C557.607,73.757 556.021,74.244 553.102,74.378 C549.944,74.521 548.997,74.552 541,74.552 C533.003,74.552 532.056,74.521 528.898,74.378 C525.979,74.244 524.393,73.757 523.338,73.347 C521.94,72.803 520.942,72.155 519.894,71.106 C518.846,70.057 518.197,69.06 517.654,67.663 C517.244,66.606 516.755,65.022 516.623,62.101 C516.479,58.943 516.448,57.996 516.448,50 C516.448,42.003 516.479,41.056 516.623,37.899 C516.755,34.978 517.244,33.391 517.654,32.338 C518.197,30.938 518.846,29.942 519.894,28.894 C520.942,27.846 521.94,27.196 523.338,26.654 C524.393,26.244 525.979,25.756 528.898,25.623 C532.057,25.479 533.004,25.448 541,25.448 C548.997,25.448 549.943,25.479 553.102,25.623 C556.021,25.756 557.607,26.244 558.662,26.654 C560.06,27.196 561.058,27.846 562.106,28.894 C563.154,29.942 563.803,30.938 564.346,32.338 C564.756,33.391 565.244,34.978 565.378,37.899 C565.522,41.056 565.552,42.003 565.552,50 C565.552,57.996 565.522,58.943 565.378,62.101 M570.82,37.631 C570.674,34.438 570.167,32.258 569.425,30.349 C568.659,28.377 567.633,26.702 565.965,25.035 C564.297,23.368 562.623,22.342 560.652,21.575 C558.743,20.834 556.562,20.326 553.369,20.18 C550.169,20.033 549.148,20 541,20 C532.853,20 531.831,20.033 528.631,20.18 C525.438,20.326 523.257,20.834 521.349,21.575 C519.376,22.342 517.703,23.368 516.035,25.035 C514.368,26.702 513.342,28.377 512.574,30.349 C511.834,32.258 511.326,34.438 511.181,37.631 C511.035,40.831 511,41.851 511,50 C511,58.147 511.035,59.17 511.181,62.369 C511.326,65.562 511.834,67.743 512.574,69.651 C513.342,71.625 514.368,73.296 516.035,74.965 C517.703,76.634 519.376,77.658 521.349,78.425 C523.257,79.167 525.438,79.673 528.631,79.82 C531.831,79.965 532.853,80.001 541,80.001 C549.148,80.001 550.169,79.965 553.369,79.82 C556.562,79.673 558.743,79.167 560.652,78.425 C562.623,77.658 564.297,76.634 565.965,74.965 C567.633,73.296 568.659,71.625 569.425,69.651 C570.167,67.743 570.674,65.562 570.82,62.369 C570.966,59.17 571,58.147 571,50 C571,41.851 570.966,40.831 570.82,37.631"></path></g></g></g></svg></div><div style="padding-top: 8px;"> <div style=" color:#3897f0; font-family:Arial,sans-serif; font-size:14px; font-style:normal; font-weight:550; line-height:18px;">View this post on Instagram</div></div><div style="padding: 12.5% 0;"></div> <div style="display: flex; flex-direction: row; margin-bottom: 14px; align-items: center;"><div> <div style="background-color: #F4F4F4; border-radius: 50%; height: 12.5px; width: 12.5px; transform: translateX(0px) translateY(7px);"></div> <div style="background-color: #F4F4F4; height: 12.5px; transform: rotate(-45deg) translateX(3px) translateY(1px); width: 12.5px; flex-grow: 0; margin-right: 14px; margin-left: 2px;"></div> <div style="background-color: #F4F4F4; border-radius: 50%; height: 12.5px; width: 12.5px; transform: translateX(9px) translateY(-18px);"></div></div><div style="margin-left: 8px;"> <div style=" background-color: #F4F4F4; border-radius: 50%; flex-grow: 0; height: 20px; width: 20px;"></div> <div style=" width: 0; height: 0; border-top: 2px solid transparent; border-left: 6px solid #f4f4f4; border-bottom: 2px solid transparent; transform: translateX(16px) translateY(-4px) rotate(30deg)"></div></div><div style="margin-left: auto;"> <div style=" width: 0px; border-top: 8px solid #F4F4F4; border-right: 8px solid transparent; transform: translateY(16px);"></div> <div style=" background-color: #F4F4F4; flex-grow: 0; height: 12px; width: 16px; transform: translateY(-4px);"></div> <div style=" width: 0; height: 0; border-top: 8px solid #F4F4F4; border-left: 8px solid transparent; transform: translateY(-4px) translateX(8px);"></div></div></div> <div style="display: flex; flex-direction: column; flex-grow: 1; justify-content: center; margin-bottom: 24px;"> <div style=" background-color: #F4F4F4; border-radius: 4px; flex-grow: 0; height: 14px; margin-bottom: 6px; width: 224px;"></div> <div style=" background-color: #F4F4F4; border-radius: 4px; flex-grow: 0; height: 14px; width: 144px;"></div></div></a><p style=" color:#c9c8cd; font-family:Arial,sans-serif; font-size:14px; line-height:17px; margin-bottom:0; margin-top:8px; overflow:hidden; padding:8px 0 7px; text-align:center; text-overflow:ellipsis; white-space:nowrap;"><a href="https://www.instagram.com/p/CsloY5pPDlw/?utm_source=ig_embed&amp;utm_campaign=loading" style=" color:#c9c8cd; font-family:Arial,sans-serif; font-size:14px; font-style:normal; font-weight:normal; line-height:17px; text-decoration:none;" target="_blank" rel="noopener">A post shared by Kolkata Loves Puchka ❤️ (@kolkata.loves.puchka)</a></p></div></blockquote> <script async src="//www.instagram.com/embed.js"></script>
+
+
+
+<h2 class="block-heading block-heading wp-block-heading" id="h-2-kathi-roll">2. Kathi Roll</h2>
+
+
+
+<p class="block-paragraph">The streets of Kolkata awaken your senses in a lot of ways. And biting into a warm, flavour-packed Kathi roll is one of them. Traditionally, it’s a skewer-roasted kebab wrapped tightly in a Paratha (flaky flatbread).</p>
+
+
+
+<p class="block-paragraph">But over the years, many variations of this classic dish came to be, like paneer, chicken, and vegetable Kathi Rolls, each flavoured with a unique spice blend of its own. Perfect for a grab ‘n’ go meal or if you just want a luscious, savoury hug.</p>
+
+
+
+		<div class="article-cta ">
+			<a href="https://www.contiki.com/six-two/article/mental-health-lessons-travelling-india/" target="_self" class="article-cta__link" data-item-type="Navigation" data-item-name="internal-link|article-card">
+
+				<div class="article-cta__image-wrapper">
+											<img
+							src="https://www.contiki.com/six-two/images/width=548,height=160,crop=1/2023/01/stevie-ward-mental-health-4.jpg" 
+							alt="3 mental health lessons I learnt travelling in India"
+							srcset="https://www.contiki.com/six-two/images/width=400,height=160,crop=1/2023/01/stevie-ward-mental-health-4.jpg 400w,
+									https://www.contiki.com/six-two/images/width=800,height=320,crop=1/2023/01/stevie-ward-mental-health-4.jpg 800w,
+									https://www.contiki.com/six-two/images/width=548,height=160,crop=1/2023/01/stevie-ward-mental-health-4.jpg 548w,
+									https://www.contiki.com/six-two/images/width=1096,height=320,crop=1/2023/01/stevie-ward-mental-health-4.jpg 1096w" 
+							sizes="(max-width: 600px) calc(100vw - 44px), 548px"
+							width="548"
+							height="160"
+							loading="lazy"
+						>
+									</div>
+
+				<div class="article-cta__content">
+
+					<p class="article-cta__title">
+						3 mental health lessons I learnt travelling in India					</p>
+
+					<div class="article-cta__footer">
+												<div class="article-cta__meta">
+							<span>by Stevie Ward</span>
+							<span>Jan 06, 2018</span>
+						</div>
+						<div class="article-cta__button">
+							<span class="arrow-right"></span>
+						</div>
+					</div>
+
+				</div>
+
+			</a>
+		</div>
+	
+
+
+<h2 class="block-heading block-heading wp-block-heading" id="h-3-masala-dosa">3. Masala Dosa</h2>
+
+
+
+<p class="block-paragraph">South India’s superstar dish is this wonderful savoury crepe made from a fermented batter of ground white gram and rice, and filled with a curry made with potatoes, onions, and curry leaves. A good bite of dosa is best paired with coconut chutney and some sweet, spicy, and tangy sambar. You’ll find over 100 varieties of dosas in India, because that’s how versatile it is.</p>
+
+
+
+<p class="block-paragraph">But if it’s going to be your first-ever encounter with this dish (which happens to be one of the best foods in India), then it’s best to stick to the classic version &#8211; Masala Dosa.</p>
+
+
+
+<div class="block-image wp-block-paws-image image--standard"><img 
+				src="https://www.contiki.com/six-two/images/width=950,height=0,crop=0/2024/03/deepal-tamang-5oF7d_hPJG4-unsplash-e1710847075536.jpg" 
+				srcset="https://www.contiki.com/six-two/images/width=475,height=0,crop=0/2024/03/deepal-tamang-5oF7d_hPJG4-unsplash-e1710847075536.jpg 475w,https://www.contiki.com/six-two/images/width=713,height=0,crop=0/2024/03/deepal-tamang-5oF7d_hPJG4-unsplash-e1710847075536.jpg 713w,https://www.contiki.com/six-two/images/width=950,height=0,crop=0/2024/03/deepal-tamang-5oF7d_hPJG4-unsplash-e1710847075536.jpg 950w,https://www.contiki.com/six-two/images/width=1900,height=0,crop=0/2024/03/deepal-tamang-5oF7d_hPJG4-unsplash-e1710847075536.jpg 1900w"
+				width="950"
+				height="535.06540697674"
+				alt="Masala Dosa, Indian food"loading="lazy" loading="lazy" alt="Masala Dosa, Indian food"/><p class="block-image__source">Image source:<span><a href="https://unsplash.com/photos/a-plate-of-food-5oF7d_hPJG4">Deepal Tamang / unsplash</a></span></p></div>
+
+
+
+<h2 class="block-heading block-heading wp-block-heading" id="h-4-kulfi">4. Kulfi</h2>
+
+
+
+<p class="block-paragraph">This dessert is India’s answer to ice cream. Unlike ice cream, it isn’t churned. That means it’s denser and doesn’t melt easily (which is a godsend during the Indian summer). Pistachio, rose, mango, and saffron are popular traditional flavours. But the most epic (and basic) of them all is ‘Malai’ &#8211; which is the distinct flavour of cream. If you’re craving something sweet and cold in India, just hop into any local restaurant and treat yourself to a cool and refreshing Kulfi.</p>
+
+
+
+<h2 class="block-heading block-heading wp-block-heading" id="h-5-vada-pav">5. Vada Pav</h2>
+
+
+
+<p class="block-paragraph">It’s not just the summer that’s intense in India, the monsoons are heavy too. No wonder this spicy, fluffy, crunchy dish is one of the best foods in India to try when it’s raining. Let’s just say &#8211; it’s an Indian burger. The patty is made with spiced potatoes, then coated in a batter made with chickpea flour and deep fried. And for the bun, you’ve got a bread roll, popularly called ‘Pav’ (similar to the Portuguese word for bread ‘Pao’, because they’re the ones who first brought bread to India!).</p>
+
+
+
+<p class="block-paragraph">To spice things up (of course), the patty is sprinkled with a dry chutney made with red chillies. Nothing like a good bite of fresh vada pav, paired with some aromatic chai on a rainy evening. It hits you in the feels.</p>
+
+
+
+<blockquote class="instagram-media" data-instgrm-permalink="https://www.instagram.com/reel/C2HM7I0PkJo/?utm_source=ig_embed&amp;utm_campaign=loading" data-instgrm-version="14" style=" background:#FFF; border:0; border-radius:3px; box-shadow:0 0 1px 0 rgba(0,0,0,0.5),0 1px 10px 0 rgba(0,0,0,0.15); margin: 1px; max-width:540px; min-width:326px; padding:0; width:99.375%; width:-webkit-calc(100% - 2px); width:calc(100% - 2px);"><div style="padding:16px;"> <a href="https://www.instagram.com/reel/C2HM7I0PkJo/?utm_source=ig_embed&amp;utm_campaign=loading" style=" background:#FFFFFF; line-height:0; padding:0 0; text-align:center; text-decoration:none; width:100%;" target="_blank" rel="noopener"> <div style=" display: flex; flex-direction: row; align-items: center;"> <div style="background-color: #F4F4F4; border-radius: 50%; flex-grow: 0; height: 40px; margin-right: 14px; width: 40px;"></div> <div style="display: flex; flex-direction: column; flex-grow: 1; justify-content: center;"> <div style=" background-color: #F4F4F4; border-radius: 4px; flex-grow: 0; height: 14px; margin-bottom: 6px; width: 100px;"></div> <div style=" background-color: #F4F4F4; border-radius: 4px; flex-grow: 0; height: 14px; width: 60px;"></div></div></div><div style="padding: 19% 0;"></div> <div style="display:block; height:50px; margin:0 auto 12px; width:50px;"><svg width="50px" height="50px" viewBox="0 0 60 60" version="1.1" xmlns="https://www.w3.org/2000/svg" xmlns:xlink="https://www.w3.org/1999/xlink"><g stroke="none" stroke-width="1" fill="none" fill-rule="evenodd"><g transform="translate(-511.000000, -20.000000)" fill="#000000"><g><path d="M556.869,30.41 C554.814,30.41 553.148,32.076 553.148,34.131 C553.148,36.186 554.814,37.852 556.869,37.852 C558.924,37.852 560.59,36.186 560.59,34.131 C560.59,32.076 558.924,30.41 556.869,30.41 M541,60.657 C535.114,60.657 530.342,55.887 530.342,50 C530.342,44.114 535.114,39.342 541,39.342 C546.887,39.342 551.658,44.114 551.658,50 C551.658,55.887 546.887,60.657 541,60.657 M541,33.886 C532.1,33.886 524.886,41.1 524.886,50 C524.886,58.899 532.1,66.113 541,66.113 C549.9,66.113 557.115,58.899 557.115,50 C557.115,41.1 549.9,33.886 541,33.886 M565.378,62.101 C565.244,65.022 564.756,66.606 564.346,67.663 C563.803,69.06 563.154,70.057 562.106,71.106 C561.058,72.155 560.06,72.803 558.662,73.347 C557.607,73.757 556.021,74.244 553.102,74.378 C549.944,74.521 548.997,74.552 541,74.552 C533.003,74.552 532.056,74.521 528.898,74.378 C525.979,74.244 524.393,73.757 523.338,73.347 C521.94,72.803 520.942,72.155 519.894,71.106 C518.846,70.057 518.197,69.06 517.654,67.663 C517.244,66.606 516.755,65.022 516.623,62.101 C516.479,58.943 516.448,57.996 516.448,50 C516.448,42.003 516.479,41.056 516.623,37.899 C516.755,34.978 517.244,33.391 517.654,32.338 C518.197,30.938 518.846,29.942 519.894,28.894 C520.942,27.846 521.94,27.196 523.338,26.654 C524.393,26.244 525.979,25.756 528.898,25.623 C532.057,25.479 533.004,25.448 541,25.448 C548.997,25.448 549.943,25.479 553.102,25.623 C556.021,25.756 557.607,26.244 558.662,26.654 C560.06,27.196 561.058,27.846 562.106,28.894 C563.154,29.942 563.803,30.938 564.346,32.338 C564.756,33.391 565.244,34.978 565.378,37.899 C565.522,41.056 565.552,42.003 565.552,50 C565.552,57.996 565.522,58.943 565.378,62.101 M570.82,37.631 C570.674,34.438 570.167,32.258 569.425,30.349 C568.659,28.377 567.633,26.702 565.965,25.035 C564.297,23.368 562.623,22.342 560.652,21.575 C558.743,20.834 556.562,20.326 553.369,20.18 C550.169,20.033 549.148,20 541,20 C532.853,20 531.831,20.033 528.631,20.18 C525.438,20.326 523.257,20.834 521.349,21.575 C519.376,22.342 517.703,23.368 516.035,25.035 C514.368,26.702 513.342,28.377 512.574,30.349 C511.834,32.258 511.326,34.438 511.181,37.631 C511.035,40.831 511,41.851 511,50 C511,58.147 511.035,59.17 511.181,62.369 C511.326,65.562 511.834,67.743 512.574,69.651 C513.342,71.625 514.368,73.296 516.035,74.965 C517.703,76.634 519.376,77.658 521.349,78.425 C523.257,79.167 525.438,79.673 528.631,79.82 C531.831,79.965 532.853,80.001 541,80.001 C549.148,80.001 550.169,79.965 553.369,79.82 C556.562,79.673 558.743,79.167 560.652,78.425 C562.623,77.658 564.297,76.634 565.965,74.965 C567.633,73.296 568.659,71.625 569.425,69.651 C570.167,67.743 570.674,65.562 570.82,62.369 C570.966,59.17 571,58.147 571,50 C571,41.851 570.966,40.831 570.82,37.631"></path></g></g></g></svg></div><div style="padding-top: 8px;"> <div style=" color:#3897f0; font-family:Arial,sans-serif; font-size:14px; font-style:normal; font-weight:550; line-height:18px;">View this post on Instagram</div></div><div style="padding: 12.5% 0;"></div> <div style="display: flex; flex-direction: row; margin-bottom: 14px; align-items: center;"><div> <div style="background-color: #F4F4F4; border-radius: 50%; height: 12.5px; width: 12.5px; transform: translateX(0px) translateY(7px);"></div> <div style="background-color: #F4F4F4; height: 12.5px; transform: rotate(-45deg) translateX(3px) translateY(1px); width: 12.5px; flex-grow: 0; margin-right: 14px; margin-left: 2px;"></div> <div style="background-color: #F4F4F4; border-radius: 50%; height: 12.5px; width: 12.5px; transform: translateX(9px) translateY(-18px);"></div></div><div style="margin-left: 8px;"> <div style=" background-color: #F4F4F4; border-radius: 50%; flex-grow: 0; height: 20px; width: 20px;"></div> <div style=" width: 0; height: 0; border-top: 2px solid transparent; border-left: 6px solid #f4f4f4; border-bottom: 2px solid transparent; transform: translateX(16px) translateY(-4px) rotate(30deg)"></div></div><div style="margin-left: auto;"> <div style=" width: 0px; border-top: 8px solid #F4F4F4; border-right: 8px solid transparent; transform: translateY(16px);"></div> <div style=" background-color: #F4F4F4; flex-grow: 0; height: 12px; width: 16px; transform: translateY(-4px);"></div> <div style=" width: 0; height: 0; border-top: 8px solid #F4F4F4; border-left: 8px solid transparent; transform: translateY(-4px) translateX(8px);"></div></div></div> <div style="display: flex; flex-direction: column; flex-grow: 1; justify-content: center; margin-bottom: 24px;"> <div style=" background-color: #F4F4F4; border-radius: 4px; flex-grow: 0; height: 14px; margin-bottom: 6px; width: 224px;"></div> <div style=" background-color: #F4F4F4; border-radius: 4px; flex-grow: 0; height: 14px; width: 144px;"></div></div></a><p style=" color:#c9c8cd; font-family:Arial,sans-serif; font-size:14px; line-height:17px; margin-bottom:0; margin-top:8px; overflow:hidden; padding:8px 0 7px; text-align:center; text-overflow:ellipsis; white-space:nowrap;"><a href="https://www.instagram.com/reel/C2HM7I0PkJo/?utm_source=ig_embed&amp;utm_campaign=loading" style=" color:#c9c8cd; font-family:Arial,sans-serif; font-size:14px; font-style:normal; font-weight:normal; line-height:17px; text-decoration:none;" target="_blank" rel="noopener">A post shared by Asmr Kitchen Food (@asmrkitchenfood)</a></p></div></blockquote> <script async src="//www.instagram.com/embed.js"></script>
+
+
+
+<h2 class="block-heading block-heading wp-block-heading" id="h-6-chole-bhature">6. Chole Bhature</h2>
+
+
+
+<p class="block-paragraph">The best way to eat a spicy chickpea curry? Scooping it up with a warm and puffy fried bread. And that’s exactly what makes Chole Bhature one of India’s best foods. It might not be light on your stomach, but that’s exactly why it’s always paired with a Lassi that’s packed with probiotics (and is absolutely delicious too). This breakfast dish is what you’ll find the locals in Delhi helping themselves to on a busy day, right before heading to work. It’s filling, and phenomenal.</p>
+
+
+
+		<div class="article-cta ">
+			<a href="https://www.contiki.com/six-two/article/women-of-india-inspiring-female-revolution/" target="_self" class="article-cta__link" data-item-type="Navigation" data-item-name="internal-link|article-card">
+
+				<div class="article-cta__image-wrapper">
+											<img
+							src="https://www.contiki.com/six-two/images/width=548,height=160,crop=1/2023/01/women-india.jpg" 
+							alt="Meet the women of India inspiring an all female revolution"
+							srcset="https://www.contiki.com/six-two/images/width=400,height=160,crop=1/2023/01/women-india.jpg 400w,
+									https://www.contiki.com/six-two/images/width=800,height=320,crop=1/2023/01/women-india.jpg 800w,
+									https://www.contiki.com/six-two/images/width=548,height=160,crop=1/2023/01/women-india.jpg 548w,
+									https://www.contiki.com/six-two/images/width=1096,height=320,crop=1/2023/01/women-india.jpg 1096w" 
+							sizes="(max-width: 600px) calc(100vw - 44px), 548px"
+							width="548"
+							height="160"
+							loading="lazy"
+						>
+									</div>
+
+				<div class="article-cta__content">
+
+					<p class="article-cta__title">
+						Meet the women of India inspiring an all female revolution					</p>
+
+					<div class="article-cta__footer">
+												<div class="article-cta__meta">
+							<span>by Nadine Sykora</span>
+							<span>Mar 28, 2018</span>
+						</div>
+						<div class="article-cta__button">
+							<span class="arrow-right"></span>
+						</div>
+					</div>
+
+				</div>
+
+			</a>
+		</div>
+	
+
+
+<h2 class="block-heading block-heading wp-block-heading" id="h-7-korma">7. Korma</h2>
+
+
+
+<p class="block-paragraph">From the north to the south, every region in India has a version of Korma. Typically, it’s made with a variety of spices (I think I’m seeing a pattern here), coconuts, and dried fruits. Braised chicken, mutton, veggies &#8211; you can add whatever you like to this creamy curry. It’s usually made with yoghurt for a tangy taste and cashews for a&nbsp; smooth texture. Best served with a warm bowl of rice, or even just Naan, this dish is one of the milder forms of curry you can find in India. You can’t go wrong.&nbsp;</p>
+
+
+
+<div class="block-image wp-block-paws-image image--standard"><img 
+				src="https://www.contiki.com/six-two/images/width=950,height=0,crop=0/2024/03/raman-sqcH2q7lkvo-unsplash-e1710847454123.jpg" 
+				srcset="https://www.contiki.com/six-two/images/width=475,height=0,crop=0/2024/03/raman-sqcH2q7lkvo-unsplash-e1710847454123.jpg 475w,https://www.contiki.com/six-two/images/width=713,height=0,crop=0/2024/03/raman-sqcH2q7lkvo-unsplash-e1710847454123.jpg 713w,https://www.contiki.com/six-two/images/width=950,height=0,crop=0/2024/03/raman-sqcH2q7lkvo-unsplash-e1710847454123.jpg 950w,https://www.contiki.com/six-two/images/width=1900,height=0,crop=0/2024/03/raman-sqcH2q7lkvo-unsplash-e1710847454123.jpg 1900w"
+				width="950"
+				height="535.02038043478"
+				alt="butter chicken, India"loading="lazy" loading="lazy" alt="butter chicken, India"/><p class="block-image__source">Image source:<span><a href="https://unsplash.com/photos/brown-and-green-dish-on-brown-wooden-bowl-sqcH2q7lkvo">Raman / unsplash</a></span></p></div>
+
+
+
+<h2 class="block-heading block-heading wp-block-heading" id="h-8-palak-paneer">8. Palak Paneer</h2>
+
+
+
+<p class="block-paragraph">While it directly translates to just “Spinach and Cottage cheese”, there&#8217;s so much that makes this dish one of the best foods in India. For starters (pun intended), this dish is a veggie-lovers paradise. It&#8217;s pan-fried Paneer cubes, cooked in a gravy made with tomatoes and leafy greens, flavoured with the classic Indian spice blend: Garam masala. Scoop up this delicious curry with your garlic Naan, and savour this popular North Indian delicacy that has now become one of the best foods in India.</p>
+
+
+
+<h2 class="block-heading block-heading wp-block-heading" id="h-9-pav-bhaji">9. Pav Bhaji</h2>
+
+
+
+<p class="block-paragraph">If you’re roaming the streets of Mumbai and the aroma of spicy goodness hits you, it can only mean one thing: you’re near a Pav Bhaji stall. Whether it’s for breakfast, lunch, an evening snack, or a midnight munch &#8211; this dish will satisfy your cravings. In essence, it’s just mashed potatoes, bell peppers, tomatoes, and a bunch of spices, served with raw onion, coriander, and a lemon wedge and topped with a generous dollop of butter. </p>
+
+
+
+<p class="block-paragraph">The Pav is just your vessel to enjoy this spicy mix of veggies (and is pan-fried with butter too). Often served in plates with pre-made compartments, Pav Bhaji is definitely one of the best foods in India.&nbsp;</p>
+
+
+
+<blockquote class="instagram-media" data-instgrm-permalink="https://www.instagram.com/p/C04jbyZBxC2/?utm_source=ig_embed&amp;utm_campaign=loading" data-instgrm-version="14" style=" background:#FFF; border:0; border-radius:3px; box-shadow:0 0 1px 0 rgba(0,0,0,0.5),0 1px 10px 0 rgba(0,0,0,0.15); margin: 1px; max-width:540px; min-width:326px; padding:0; width:99.375%; width:-webkit-calc(100% - 2px); width:calc(100% - 2px);"><div style="padding:16px;"> <a href="https://www.instagram.com/p/C04jbyZBxC2/?utm_source=ig_embed&amp;utm_campaign=loading" style=" background:#FFFFFF; line-height:0; padding:0 0; text-align:center; text-decoration:none; width:100%;" target="_blank" rel="noopener"> <div style=" display: flex; flex-direction: row; align-items: center;"> <div style="background-color: #F4F4F4; border-radius: 50%; flex-grow: 0; height: 40px; margin-right: 14px; width: 40px;"></div> <div style="display: flex; flex-direction: column; flex-grow: 1; justify-content: center;"> <div style=" background-color: #F4F4F4; border-radius: 4px; flex-grow: 0; height: 14px; margin-bottom: 6px; width: 100px;"></div> <div style=" background-color: #F4F4F4; border-radius: 4px; flex-grow: 0; height: 14px; width: 60px;"></div></div></div><div style="padding: 19% 0;"></div> <div style="display:block; height:50px; margin:0 auto 12px; width:50px;"><svg width="50px" height="50px" viewBox="0 0 60 60" version="1.1" xmlns="https://www.w3.org/2000/svg" xmlns:xlink="https://www.w3.org/1999/xlink"><g stroke="none" stroke-width="1" fill="none" fill-rule="evenodd"><g transform="translate(-511.000000, -20.000000)" fill="#000000"><g><path d="M556.869,30.41 C554.814,30.41 553.148,32.076 553.148,34.131 C553.148,36.186 554.814,37.852 556.869,37.852 C558.924,37.852 560.59,36.186 560.59,34.131 C560.59,32.076 558.924,30.41 556.869,30.41 M541,60.657 C535.114,60.657 530.342,55.887 530.342,50 C530.342,44.114 535.114,39.342 541,39.342 C546.887,39.342 551.658,44.114 551.658,50 C551.658,55.887 546.887,60.657 541,60.657 M541,33.886 C532.1,33.886 524.886,41.1 524.886,50 C524.886,58.899 532.1,66.113 541,66.113 C549.9,66.113 557.115,58.899 557.115,50 C557.115,41.1 549.9,33.886 541,33.886 M565.378,62.101 C565.244,65.022 564.756,66.606 564.346,67.663 C563.803,69.06 563.154,70.057 562.106,71.106 C561.058,72.155 560.06,72.803 558.662,73.347 C557.607,73.757 556.021,74.244 553.102,74.378 C549.944,74.521 548.997,74.552 541,74.552 C533.003,74.552 532.056,74.521 528.898,74.378 C525.979,74.244 524.393,73.757 523.338,73.347 C521.94,72.803 520.942,72.155 519.894,71.106 C518.846,70.057 518.197,69.06 517.654,67.663 C517.244,66.606 516.755,65.022 516.623,62.101 C516.479,58.943 516.448,57.996 516.448,50 C516.448,42.003 516.479,41.056 516.623,37.899 C516.755,34.978 517.244,33.391 517.654,32.338 C518.197,30.938 518.846,29.942 519.894,28.894 C520.942,27.846 521.94,27.196 523.338,26.654 C524.393,26.244 525.979,25.756 528.898,25.623 C532.057,25.479 533.004,25.448 541,25.448 C548.997,25.448 549.943,25.479 553.102,25.623 C556.021,25.756 557.607,26.244 558.662,26.654 C560.06,27.196 561.058,27.846 562.106,28.894 C563.154,29.942 563.803,30.938 564.346,32.338 C564.756,33.391 565.244,34.978 565.378,37.899 C565.522,41.056 565.552,42.003 565.552,50 C565.552,57.996 565.522,58.943 565.378,62.101 M570.82,37.631 C570.674,34.438 570.167,32.258 569.425,30.349 C568.659,28.377 567.633,26.702 565.965,25.035 C564.297,23.368 562.623,22.342 560.652,21.575 C558.743,20.834 556.562,20.326 553.369,20.18 C550.169,20.033 549.148,20 541,20 C532.853,20 531.831,20.033 528.631,20.18 C525.438,20.326 523.257,20.834 521.349,21.575 C519.376,22.342 517.703,23.368 516.035,25.035 C514.368,26.702 513.342,28.377 512.574,30.349 C511.834,32.258 511.326,34.438 511.181,37.631 C511.035,40.831 511,41.851 511,50 C511,58.147 511.035,59.17 511.181,62.369 C511.326,65.562 511.834,67.743 512.574,69.651 C513.342,71.625 514.368,73.296 516.035,74.965 C517.703,76.634 519.376,77.658 521.349,78.425 C523.257,79.167 525.438,79.673 528.631,79.82 C531.831,79.965 532.853,80.001 541,80.001 C549.148,80.001 550.169,79.965 553.369,79.82 C556.562,79.673 558.743,79.167 560.652,78.425 C562.623,77.658 564.297,76.634 565.965,74.965 C567.633,73.296 568.659,71.625 569.425,69.651 C570.167,67.743 570.674,65.562 570.82,62.369 C570.966,59.17 571,58.147 571,50 C571,41.851 570.966,40.831 570.82,37.631"></path></g></g></g></svg></div><div style="padding-top: 8px;"> <div style=" color:#3897f0; font-family:Arial,sans-serif; font-size:14px; font-style:normal; font-weight:550; line-height:18px;">View this post on Instagram</div></div><div style="padding: 12.5% 0;"></div> <div style="display: flex; flex-direction: row; margin-bottom: 14px; align-items: center;"><div> <div style="background-color: #F4F4F4; border-radius: 50%; height: 12.5px; width: 12.5px; transform: translateX(0px) translateY(7px);"></div> <div style="background-color: #F4F4F4; height: 12.5px; transform: rotate(-45deg) translateX(3px) translateY(1px); width: 12.5px; flex-grow: 0; margin-right: 14px; margin-left: 2px;"></div> <div style="background-color: #F4F4F4; border-radius: 50%; height: 12.5px; width: 12.5px; transform: translateX(9px) translateY(-18px);"></div></div><div style="margin-left: 8px;"> <div style=" background-color: #F4F4F4; border-radius: 50%; flex-grow: 0; height: 20px; width: 20px;"></div> <div style=" width: 0; height: 0; border-top: 2px solid transparent; border-left: 6px solid #f4f4f4; border-bottom: 2px solid transparent; transform: translateX(16px) translateY(-4px) rotate(30deg)"></div></div><div style="margin-left: auto;"> <div style=" width: 0px; border-top: 8px solid #F4F4F4; border-right: 8px solid transparent; transform: translateY(16px);"></div> <div style=" background-color: #F4F4F4; flex-grow: 0; height: 12px; width: 16px; transform: translateY(-4px);"></div> <div style=" width: 0; height: 0; border-top: 8px solid #F4F4F4; border-left: 8px solid transparent; transform: translateY(-4px) translateX(8px);"></div></div></div> <div style="display: flex; flex-direction: column; flex-grow: 1; justify-content: center; margin-bottom: 24px;"> <div style=" background-color: #F4F4F4; border-radius: 4px; flex-grow: 0; height: 14px; margin-bottom: 6px; width: 224px;"></div> <div style=" background-color: #F4F4F4; border-radius: 4px; flex-grow: 0; height: 14px; width: 144px;"></div></div></a><p style=" color:#c9c8cd; font-family:Arial,sans-serif; font-size:14px; line-height:17px; margin-bottom:0; margin-top:8px; overflow:hidden; padding:8px 0 7px; text-align:center; text-overflow:ellipsis; white-space:nowrap;"><a href="https://www.instagram.com/p/C04jbyZBxC2/?utm_source=ig_embed&amp;utm_campaign=loading" style=" color:#c9c8cd; font-family:Arial,sans-serif; font-size:14px; font-style:normal; font-weight:normal; line-height:17px; text-decoration:none;" target="_blank" rel="noopener">A post shared by New King&#39;s Pav Bhaji ? (@newkingspavbhaji)</a></p></div></blockquote> <script async src="//www.instagram.com/embed.js"></script>
+
+
+
+<h2 class="block-heading block-heading wp-block-heading" id="h-10-murgh-makhni">10. Murgh Makhni</h2>
+
+
+
+<p class="block-paragraph">Known worldwide as “Butter Chicken”, this popular Indian food is an introduction to Indian cuisine for a lot of people. So, really, there’s no need for an explanation. Tender chunks of chicken are cooked with a buttery, tomato gravy and flavoured with a spice blend. You can eat it with Naan, Chapati, or any kind of rice &#8211; it doesn’t discriminate. No wonder it’s one of the best foods in India.&nbsp;</p>
+
+
+
+		<div class="article-cta ">
+			<a href="https://www.contiki.com/six-two/article/indian-cuisine-spice-limits/" target="_self" class="article-cta__link" data-item-type="Navigation" data-item-name="internal-link|article-card">
+
+				<div class="article-cta__image-wrapper">
+									</div>
+
+				<div class="article-cta__content">
+
+					<p class="article-cta__title">
+						How to know your Indian cuisine spice limits					</p>
+
+					<div class="article-cta__footer">
+												<div class="article-cta__meta">
+							<span>by Gabriella Chaudhri</span>
+							<span>Mar 12, 2018</span>
+						</div>
+						<div class="article-cta__button">
+							<span class="arrow-right"></span>
+						</div>
+					</div>
+
+				</div>
+
+			</a>
+		</div>
+	
+
+
+<h2 class="block-heading block-heading wp-block-heading" id="h-11-dum-biryani">11. Dum Biryani</h2>
+
+
+
+<p class="block-paragraph">Any discussion about Indian cuisine without the mention of Biryani would be considered a crime. In fact, this rice dish is so popular that many would argue that it’s THE best food in India. It’s simple. Just rice and meat coated with aromatics and spices, then slow-cooked in an earthen pot, usually served with a cooling Raita made with yoghurt and cucumbers. </p>
+
+
+
+<p class="block-paragraph">If you really want to enjoy Biryani like an Indian &#8211; head to a local Biryani house (there are plenty, everywhere), grab a plateful of Biryani and Raita on the side. Grab a drink. Take a seat on a rickety plastic chair. Watch the ongoing cricket match on the TV. And celebrate.&nbsp;</p>
+
+
+
+<blockquote class="instagram-media" data-instgrm-permalink="https://www.instagram.com/p/C1jn6KnttnH/?utm_source=ig_embed&amp;utm_campaign=loading" data-instgrm-version="14" style=" background:#FFF; border:0; border-radius:3px; box-shadow:0 0 1px 0 rgba(0,0,0,0.5),0 1px 10px 0 rgba(0,0,0,0.15); margin: 1px; max-width:540px; min-width:326px; padding:0; width:99.375%; width:-webkit-calc(100% - 2px); width:calc(100% - 2px);"><div style="padding:16px;"> <a href="https://www.instagram.com/p/C1jn6KnttnH/?utm_source=ig_embed&amp;utm_campaign=loading" style=" background:#FFFFFF; line-height:0; padding:0 0; text-align:center; text-decoration:none; width:100%;" target="_blank" rel="noopener"> <div style=" display: flex; flex-direction: row; align-items: center;"> <div style="background-color: #F4F4F4; border-radius: 50%; flex-grow: 0; height: 40px; margin-right: 14px; width: 40px;"></div> <div style="display: flex; flex-direction: column; flex-grow: 1; justify-content: center;"> <div style=" background-color: #F4F4F4; border-radius: 4px; flex-grow: 0; height: 14px; margin-bottom: 6px; width: 100px;"></div> <div style=" background-color: #F4F4F4; border-radius: 4px; flex-grow: 0; height: 14px; width: 60px;"></div></div></div><div style="padding: 19% 0;"></div> <div style="display:block; height:50px; margin:0 auto 12px; width:50px;"><svg width="50px" height="50px" viewBox="0 0 60 60" version="1.1" xmlns="https://www.w3.org/2000/svg" xmlns:xlink="https://www.w3.org/1999/xlink"><g stroke="none" stroke-width="1" fill="none" fill-rule="evenodd"><g transform="translate(-511.000000, -20.000000)" fill="#000000"><g><path d="M556.869,30.41 C554.814,30.41 553.148,32.076 553.148,34.131 C553.148,36.186 554.814,37.852 556.869,37.852 C558.924,37.852 560.59,36.186 560.59,34.131 C560.59,32.076 558.924,30.41 556.869,30.41 M541,60.657 C535.114,60.657 530.342,55.887 530.342,50 C530.342,44.114 535.114,39.342 541,39.342 C546.887,39.342 551.658,44.114 551.658,50 C551.658,55.887 546.887,60.657 541,60.657 M541,33.886 C532.1,33.886 524.886,41.1 524.886,50 C524.886,58.899 532.1,66.113 541,66.113 C549.9,66.113 557.115,58.899 557.115,50 C557.115,41.1 549.9,33.886 541,33.886 M565.378,62.101 C565.244,65.022 564.756,66.606 564.346,67.663 C563.803,69.06 563.154,70.057 562.106,71.106 C561.058,72.155 560.06,72.803 558.662,73.347 C557.607,73.757 556.021,74.244 553.102,74.378 C549.944,74.521 548.997,74.552 541,74.552 C533.003,74.552 532.056,74.521 528.898,74.378 C525.979,74.244 524.393,73.757 523.338,73.347 C521.94,72.803 520.942,72.155 519.894,71.106 C518.846,70.057 518.197,69.06 517.654,67.663 C517.244,66.606 516.755,65.022 516.623,62.101 C516.479,58.943 516.448,57.996 516.448,50 C516.448,42.003 516.479,41.056 516.623,37.899 C516.755,34.978 517.244,33.391 517.654,32.338 C518.197,30.938 518.846,29.942 519.894,28.894 C520.942,27.846 521.94,27.196 523.338,26.654 C524.393,26.244 525.979,25.756 528.898,25.623 C532.057,25.479 533.004,25.448 541,25.448 C548.997,25.448 549.943,25.479 553.102,25.623 C556.021,25.756 557.607,26.244 558.662,26.654 C560.06,27.196 561.058,27.846 562.106,28.894 C563.154,29.942 563.803,30.938 564.346,32.338 C564.756,33.391 565.244,34.978 565.378,37.899 C565.522,41.056 565.552,42.003 565.552,50 C565.552,57.996 565.522,58.943 565.378,62.101 M570.82,37.631 C570.674,34.438 570.167,32.258 569.425,30.349 C568.659,28.377 567.633,26.702 565.965,25.035 C564.297,23.368 562.623,22.342 560.652,21.575 C558.743,20.834 556.562,20.326 553.369,20.18 C550.169,20.033 549.148,20 541,20 C532.853,20 531.831,20.033 528.631,20.18 C525.438,20.326 523.257,20.834 521.349,21.575 C519.376,22.342 517.703,23.368 516.035,25.035 C514.368,26.702 513.342,28.377 512.574,30.349 C511.834,32.258 511.326,34.438 511.181,37.631 C511.035,40.831 511,41.851 511,50 C511,58.147 511.035,59.17 511.181,62.369 C511.326,65.562 511.834,67.743 512.574,69.651 C513.342,71.625 514.368,73.296 516.035,74.965 C517.703,76.634 519.376,77.658 521.349,78.425 C523.257,79.167 525.438,79.673 528.631,79.82 C531.831,79.965 532.853,80.001 541,80.001 C549.148,80.001 550.169,79.965 553.369,79.82 C556.562,79.673 558.743,79.167 560.652,78.425 C562.623,77.658 564.297,76.634 565.965,74.965 C567.633,73.296 568.659,71.625 569.425,69.651 C570.167,67.743 570.674,65.562 570.82,62.369 C570.966,59.17 571,58.147 571,50 C571,41.851 570.966,40.831 570.82,37.631"></path></g></g></g></svg></div><div style="padding-top: 8px;"> <div style=" color:#3897f0; font-family:Arial,sans-serif; font-size:14px; font-style:normal; font-weight:550; line-height:18px;">View this post on Instagram</div></div><div style="padding: 12.5% 0;"></div> <div style="display: flex; flex-direction: row; margin-bottom: 14px; align-items: center;"><div> <div style="background-color: #F4F4F4; border-radius: 50%; height: 12.5px; width: 12.5px; transform: translateX(0px) translateY(7px);"></div> <div style="background-color: #F4F4F4; height: 12.5px; transform: rotate(-45deg) translateX(3px) translateY(1px); width: 12.5px; flex-grow: 0; margin-right: 14px; margin-left: 2px;"></div> <div style="background-color: #F4F4F4; border-radius: 50%; height: 12.5px; width: 12.5px; transform: translateX(9px) translateY(-18px);"></div></div><div style="margin-left: 8px;"> <div style=" background-color: #F4F4F4; border-radius: 50%; flex-grow: 0; height: 20px; width: 20px;"></div> <div style=" width: 0; height: 0; border-top: 2px solid transparent; border-left: 6px solid #f4f4f4; border-bottom: 2px solid transparent; transform: translateX(16px) translateY(-4px) rotate(30deg)"></div></div><div style="margin-left: auto;"> <div style=" width: 0px; border-top: 8px solid #F4F4F4; border-right: 8px solid transparent; transform: translateY(16px);"></div> <div style=" background-color: #F4F4F4; flex-grow: 0; height: 12px; width: 16px; transform: translateY(-4px);"></div> <div style=" width: 0; height: 0; border-top: 8px solid #F4F4F4; border-left: 8px solid transparent; transform: translateY(-4px) translateX(8px);"></div></div></div> <div style="display: flex; flex-direction: column; flex-grow: 1; justify-content: center; margin-bottom: 24px;"> <div style=" background-color: #F4F4F4; border-radius: 4px; flex-grow: 0; height: 14px; margin-bottom: 6px; width: 224px;"></div> <div style=" background-color: #F4F4F4; border-radius: 4px; flex-grow: 0; height: 14px; width: 144px;"></div></div></a><p style=" color:#c9c8cd; font-family:Arial,sans-serif; font-size:14px; line-height:17px; margin-bottom:0; margin-top:8px; overflow:hidden; padding:8px 0 7px; text-align:center; text-overflow:ellipsis; white-space:nowrap;"><a href="https://www.instagram.com/p/C1jn6KnttnH/?utm_source=ig_embed&amp;utm_campaign=loading" style=" color:#c9c8cd; font-family:Arial,sans-serif; font-size:14px; font-style:normal; font-weight:normal; line-height:17px; text-decoration:none;" target="_blank" rel="noopener">A post shared by Homemade signature Biryani (@biryani_pot.ma)</a></p></div></blockquote> <script async src="//www.instagram.com/embed.js"></script>
+
+
+
+<h2 class="block-heading block-heading wp-block-heading" id="h-top-tips-from-a-local">Top tips from a local</h2>
+
+
+
+<h2 class="block-heading block-heading wp-block-heading" id="h-1-order-a-thali-to-sample-all-dishes">1. Order a &#8216;Thali&#8217; to sample all dishes</h2>
+
+
+
+<p class="block-paragraph">There’s a lot going on with Indian cuisine. And everyone has different opinions about what the best food in India is. So if you’re confused about where to start, you’re in luck! Just order a ‘Thali’ at any local spot. You’ll be served with a small sample of (at least) 5-10 dishes on a single plate, or a banana leaf. Plus, it’s often unlimited too. That’s the best way to try out multiple dishes in a single go without making your tummy explode.&nbsp;</p>
+
+
+
+<h2 class="block-heading block-heading wp-block-heading" id="h-2-steer-clear-of-the-streets">2. Steer clear of the streets</h2>
+
+
+
+<p class="block-paragraph">There’s no doubt that the street food in India is where the real deal is. But no matter how inviting the scent of freshly made food is, it’s probably best to proceed with caution. There are some exceptions to this rule, though. So don’t stop yourself from getting a boiling hot cup of chai, or some deep-fried bhajis from a street stall.&nbsp;</p>
+
+
+
+<div class="block-image wp-block-paws-image image--standard"><img 
+				src="https://www.contiki.com/six-two/images/width=950,height=0,crop=0/2024/03/saktheeswaran-govindarajan-yCIcDyKm440-unsplash-e1710847789603.jpg" 
+				srcset="https://www.contiki.com/six-two/images/width=475,height=0,crop=0/2024/03/saktheeswaran-govindarajan-yCIcDyKm440-unsplash-e1710847789603.jpg 475w,https://www.contiki.com/six-two/images/width=713,height=0,crop=0/2024/03/saktheeswaran-govindarajan-yCIcDyKm440-unsplash-e1710847789603.jpg 713w,https://www.contiki.com/six-two/images/width=950,height=0,crop=0/2024/03/saktheeswaran-govindarajan-yCIcDyKm440-unsplash-e1710847789603.jpg 950w,https://www.contiki.com/six-two/images/width=1900,height=0,crop=0/2024/03/saktheeswaran-govindarajan-yCIcDyKm440-unsplash-e1710847789603.jpg 1900w"
+				width="950"
+				height="601.66666666667"
+				alt="Indian food"loading="lazy" loading="lazy" alt="Indian food"/><p class="block-image__source">Image source:<span><a href="https://unsplash.com/photos/white-rice-on-green-plate-yCIcDyKm440">Saktheeswaran Govindarajan / unsplash</a></span></p></div>
+
+
+
+<h2 class="block-heading block-heading wp-block-heading" id="h-3-eat-with-your-hands">3. Eat with your hands</h2>
+
+
+
+<p class="block-paragraph">Just like how Japanese food tastes better when eaten with chopsticks, Indian food tastes better when eaten with your hands (it’s scientific, trust me). It might seem daunting at first but don’t worry. There are no rules! Just imitate the locals, or ask them. They’ll be happy to help and appreciate it too. Just remember to wash your hands before and after!</p>
+
+
+
+<h2 class="block-heading block-heading wp-block-heading" id="h-4-ask-for-no-spicy">4. Ask for &#8216;no spicy&#8217;</h2>
+
+
+
+<p class="block-paragraph">While I obviously recommend that you try Indian food in its authentic form &#8211; not everyone wants to spend a good few days feeling like their lower end is being fired up like a rocket. So, if you ever just want some good ol’ non-spicy food &#8211; just ask them to make it &#8216;No spicy&#8217;. This phrase is universally understood in India and will save you from a few urgent trips to the toilet.&nbsp;</p>
+
+
+
+<div class="block-image wp-block-paws-image image--standard"><img 
+				src="https://www.contiki.com/six-two/images/width=950,height=0,crop=0/2024/03/andy-hay-ZN-TT10kf4o-unsplash-e1710847863610.jpg" 
+				srcset="https://www.contiki.com/six-two/images/width=475,height=0,crop=0/2024/03/andy-hay-ZN-TT10kf4o-unsplash-e1710847863610.jpg 475w,https://www.contiki.com/six-two/images/width=713,height=0,crop=0/2024/03/andy-hay-ZN-TT10kf4o-unsplash-e1710847863610.jpg 713w,https://www.contiki.com/six-two/images/width=950,height=0,crop=0/2024/03/andy-hay-ZN-TT10kf4o-unsplash-e1710847863610.jpg 950w,https://www.contiki.com/six-two/images/width=1900,height=0,crop=0/2024/03/andy-hay-ZN-TT10kf4o-unsplash-e1710847863610.jpg 1900w"
+				width="950"
+				height="536.11325115562"
+				alt="indian food"loading="lazy" loading="lazy" alt="indian food"/><p class="block-image__source">Image source:<span><a href="https://unsplash.com/photos/cooked-food-on-stainless-steel-bowl-ZN-TT10kf4o">Andy Hay / unsplash</a></span></p></div>
+
+
+
+<h2 class="block-heading block-heading wp-block-heading" id="h-which-city-has-the-best-food-in-india">Which city has the best food in India?</h2>
+
+
+
+<p class="block-paragraph">This question is a fiery topic of debate throughout India. But if you really wanted an answer, I’d have to say Mumbai has the best food in India. Pav bhaji, vada pav, chaat &#8211; these are just a few of the popular foods in Mumbai. But what makes this city popular for its food scene is the fact that it’s a melting pot of all cuisines across India. Want a good South Indian dosa? You’ll find it here. Craving some Delhi-style Chole Bhature? You got it.&nbsp;</p>
+
+
+
+<h2 class="block-heading block-heading wp-block-heading" id="h-india-on-your-mind">India on your mind?</h2>
+
+
+
+<p class="block-paragraph">Indian cuisine is one of the most popular ones in the world. Sweet, savoury, spicy, tangy &#8211; it’s an explosion for your senses. So why not skip the trip to your local curry house tonight, and head instead on our <a data-item-type="Navigation" data-item-name="internal-link|paragraph-link" href="https://www.contiki.com/en-au/tours/eternal-india">Eternal India</a> trip to taste the best food in India? From touring the streets of Mumbai to even cooking with a local family &#8211; we’ll show you the ins and outs of this flavour-packed wonderland. </p>
+
+</div>
+
+	<div class="single-article__related-posts">
+
+		<h3 class="single-article__related-posts-heading">Up next</h3>
+		<!-- Content Rec -->
+		<script class="idio-recommendations" type="text/x-mustache" data-api-key="YRBCC9JQOU4V9ZW1C658" data-rpp="3">
+			{{#content}}
+				<div class="idio-recommendation">
+					{{#main_image_url}}
+						<a href="{{link_url}}"><img src="{{main_image_url}}?w=385&amp;h=260" class="image" /></a>
+					{{/main_image_url}}
+
+					<h3><a href="{{link_url}}">{{title}}</a></h3>
+					<p>
+						<a href="{{link_url}}" class="idio-readmore">Read more...</a>
+					</p>
+
+					<div class="meta">
+						<ul class="topics">
+							{{#topics}}
+								<li>{{title}}</li>
+							{{/topics}}
+						</ul>
+
+						{{#source}}
+						<span class="source">{{title}}</span>
+						{{/source}}
+
+						{{#author}}
+							<span class="author">{{title}}</span>
+						{{/author}}
+					</div>
+				</div>
+			{{/content}}
+		</script>
+
+
+		<h3 class="single-article__related-posts-heading">Recommended by us</h3>
+		<div class="posts-grid posts-grid--articles flex container">
+			
+	<div class="article-card  up-next">
+
+		
+			
+			<a
+				class="article-card__image-link"
+				href="https://www.contiki.com/six-two/article/india-tips-tricks-first-timers/"
+			>
+
+									<img class="article-card__image" 
+						src="https://www.contiki.com/six-two/images/width=385,height=260,crop=1/2023/01/Stocksy_Taj_Mahal-1.jpg" 
+						alt="Taj mahal, agra, india."
+						srcset="https://www.contiki.com/six-two/images/width=110,height=160,crop=1/2023/01/Stocksy_Taj_Mahal-1.jpg 110w,
+								https://www.contiki.com/six-two/images/width=220,height=320,crop=1/2023/01/Stocksy_Taj_Mahal-1.jpg 220w,
+								https://www.contiki.com/six-two/images/width=385,height=260,crop=1/2023/01/Stocksy_Taj_Mahal-1.jpg 385w,
+								https://www.contiki.com/six-two/images/width=770,height=520,crop=1/2023/01/Stocksy_Taj_Mahal-1.jpg 770w"
+						sizes="(max-width: 576px) 110px, (max-width: 768px) 50vw, 385px"
+						height="260"
+						width="385"
+						loading="lazy"						fetchpriority="high"
+					/>
+				
+				
+			</a>
+
+							<div class="article-card__content">
+
+					<h2 class="article-card__title">
+						<a
+							class="article-card__title-link"
+							href="https://www.contiki.com/six-two/article/india-tips-tricks-first-timers/"
+						>
+							India: tips and tricks for first timers						</a>
+					</h3>
+
+											<span class="article-card__category">
+							<a
+								href="https://www.contiki.com/six-two/categories/travel-tips/"
+								class="article-card__category-link"
+							>
+								#Travel Tips							</a>
+						</span>
+										
+					<span class="article-card__author">
+						by
+						<a href="https://www.contiki.com/six-two/author/ginnycopestake/">
+							Ginny Copestake						</a>
+					</span>
+
+				</div>
+			
+		
+	</div>
+
+
+	<div class="article-card  up-next">
+
+		
+			
+			<a
+				class="article-card__image-link"
+				href="https://www.contiki.com/six-two/article/best-places-to-visit-in-india/"
+			>
+
+									<img class="article-card__image" 
+						src="https://www.contiki.com/six-two/images/width=385,height=260,crop=1/2023/01/eternal-india-contiki.jpg" 
+						alt="india contiki"
+						srcset="https://www.contiki.com/six-two/images/width=110,height=160,crop=1/2023/01/eternal-india-contiki.jpg 110w,
+								https://www.contiki.com/six-two/images/width=220,height=320,crop=1/2023/01/eternal-india-contiki.jpg 220w,
+								https://www.contiki.com/six-two/images/width=385,height=260,crop=1/2023/01/eternal-india-contiki.jpg 385w,
+								https://www.contiki.com/six-two/images/width=770,height=520,crop=1/2023/01/eternal-india-contiki.jpg 770w"
+						sizes="(max-width: 576px) 110px, (max-width: 768px) 50vw, 385px"
+						height="260"
+						width="385"
+						loading="lazy"						fetchpriority="high"
+					/>
+				
+				
+			</a>
+
+							<div class="article-card__content">
+
+					<h2 class="article-card__title">
+						<a
+							class="article-card__title-link"
+							href="https://www.contiki.com/six-two/article/best-places-to-visit-in-india/"
+						>
+							10 best places to visit in India						</a>
+					</h3>
+
+											<span class="article-card__category">
+							<a
+								href="https://www.contiki.com/six-two/categories/wanderlust/"
+								class="article-card__category-link"
+							>
+								#Wanderlust							</a>
+						</span>
+										
+					<span class="article-card__author">
+						by
+						<a href="https://www.contiki.com/six-two/author/dominicoliver/">
+							Dominic Oliver						</a>
+					</span>
+
+				</div>
+			
+		
+	</div>
+
+
+	<div class="article-card  up-next">
+
+		
+			
+			<a
+				class="article-card__image-link"
+				href="https://www.contiki.com/six-two/article/indian-cuisine-spice-limits/"
+			>
+
+									<img class="article-card__image" 
+						src="https://www.contiki.com/six-two/app/themes/theme/assets/images/placeholder.jpg" 
+						alt=""
+						srcset=",
+								,
+								,
+								"
+						sizes=""
+						height="260"
+						width="290"
+						loading="lazy"						fetchpriority="high"
+					/>
+				
+				
+			</a>
+
+							<div class="article-card__content">
+
+					<h2 class="article-card__title">
+						<a
+							class="article-card__title-link"
+							href="https://www.contiki.com/six-two/article/indian-cuisine-spice-limits/"
+						>
+							How to know your Indian cuisine spice limits						</a>
+					</h3>
+
+											<span class="article-card__category">
+							<a
+								href="https://www.contiki.com/six-two/categories/food-travel/"
+								class="article-card__category-link"
+							>
+								#Food travel							</a>
+						</span>
+										
+					<span class="article-card__author">
+						by
+						<a href="https://www.contiki.com/six-two/author/gabriella-chaudhri/">
+							Gabriella Chaudhri						</a>
+					</span>
+
+				</div>
+			
+		
+	</div>
+
+		</div>
+
+	</div>
+
+
+
+
+</div><!-- .site #main-content -->
+
+
+
+<div id="js_cookie_container" class="cookie-notice">
+	<div class="cookie-notice__inner">
+		<p class="cookie-notice__text">Our website uses cookies to ensure you have the best experience, showing content and offers that are most relevant to you. To learn more about this, see our <a href="" target="_blank" class="cookie-notice__link">Cookie Policy.</a></p>
+		<a id="js_accept_cookie_button" class="cookie-notice__button">Got it</a>
+	</div>
+</div>
+
+
+	<div
+		class="newsletter-modal hidden"
+		id="js-newsletter-modal"
+		data-delay="60000"
+	>
+		<div class="newsletter-modal__inner">
+			
+			<button
+				class="newsletter-modal__close"
+				id="js-newsletter-modal-close"
+				type="button"
+				aria-label="Close"
+			>
+				<span></span>
+			</button>
+
+			<div class="newsletter-modal__content">
+				<div class="newsletter-modal__content-header">
+
+											<div class="newsletter-modal__content-heading-image">
+							<img src="https://www.contiki.com/six-two/images/width=400,height=180,crop=0/2025/05/careful-its-hot.png" alt="Careful it's hot!" height="180" width="400" loading="lazy">
+						</div>
+					
+					<p class="newsletter-modal__content-heading-text">Get a monthly sip of the latest travel tea in your inbox</p>
+				</div>
+
+				<div class="newsletter-modal__content-form">
+					<div 
+						class="lcw-form lcwFormFlag" 
+						data-lcw-datalayer="true" 
+						data-lcw-sitekey="blog" 
+						data-lcw-request="newsletterBlog" 
+						data-lcw-region="en-blog" 
+						data-lcw-brand="Contiki" 
+						data-exclude-countries="af,es,ve">
+					</div>
+				</div>
+
+			</div>
+			
+			<div class="newsletter-modal__image">
+									<img src="https://www.contiki.com/six-two/images/width=600,height=800,crop=1/2025/05/Contiki-Philippines-El-Nido-Island-Hopping-3-1.jpg" alt="" height="800" width="600" loading="lazy">
+							</div>
+
+		</div>
+	</div>
+
+<footer class="footer" role="contentinfo">
+	<div class="narrow-container">
+
+		<div class="footer__row footer__row--1">
+
+			<div class="footer-logos__column footer-logos__column--left">
+
+				<div class="footer__logo footer__logo--sixtwo">
+					<img src="https://www.contiki.com/six-two/app/themes/theme/assets/images/logo-sixtwo-stacked.svg" alt="Six-Two logo" height="35" width="40" loading="lazy">
+				</div>
+
+				<div class="footer__logo footer__logo--contiki">
+					<a class="footer-link" href="https://www.contiki.com/" aria-label="Contiki website">
+						<img src="https://www.contiki.com/six-two/app/themes/theme/assets/images/logo-powered-by-contiki.svg" alt="Contiki logo" height="35" width="80" loading="lazy">
+					</a>
+				</div>
+
+			</div>
+
+			<div class="footer-logos__column footer-logos__column--right">
+				<div class="footer__socials">
+											<a class="footer__socials-item" href="https://www.facebook.com/Contiki/" target="_blank">
+							<img src="https://www.contiki.com/six-two/app/themes/theme/assets/images/socials/icon-facebook.svg" alt="Facebook" height="20" width="20" loading="lazy" aria-label="Follow us on Facebook">
+						</a>
+																					<a class="footer__socials-item" href="https://www.instagram.com/contiki/" target="_blank">
+							<img src="https://www.contiki.com/six-two/app/themes/theme/assets/images/socials/icon-instagram.svg" alt="Instagram" height="20" width="20" loading="lazy" aria-label="Follow us on Instagram">
+						</a>
+																<a class="footer__socials-item" href="https://www.pinterest.com/contiki/" target="_blank">
+							<img src="https://www.contiki.com/six-two/app/themes/theme/assets/images/socials/icon-pinterest.svg" alt="Pinterest" height="20" width="20" loading="lazy" aria-label="Follow us on Pinterest">
+						</a>
+																					<a class="footer__socials-item" href="https://www.youtube.com/user/contiki" target="_blank">
+							<img src="https://www.contiki.com/six-two/app/themes/theme/assets/images/socials/icon-youtube.svg" alt="YouTube" height="20" width="20" loading="lazy" aria-label="Subscribe to us on YouTube">
+						</a>
+																<a class="footer__socials-item" href="https://www.tiktok.com/@contikitravel" target="_blank">
+							<img src="https://www.contiki.com/six-two/app/themes/theme/assets/images/socials/icon-tiktok.svg" alt="TikTok" height="20" width="20" loading="lazy" aria-label="Follow us on TikTok">
+						</a>
+										</div>
+			</div>
+
+		</div>
+
+		<div class="footer__row footer__row--2">
+
+			<div class="footer__column footer__column--about">
+				<h4 class="footer-heading">
+					About
+				</h4>
+				<p class="strapline">
+					A little corner of the internet dedicated to delivering you the travel inspiration goods on the daily.				</p>
+			</div>
+
+			<div class="footer__column footer__column--links">
+				<h4 class="footer-heading">
+					Links
+				</h4>
+				<ul class="footer__links">
+												<li class="footer__links-item">
+								<a href="https://www.contiki.com/six-two/community/" data-item-type="Navigation" data-item-name="general-link">
+									Write for us								</a>
+							</li>
+														<li class="footer__links-item">
+								<a href="https://www.contiki.com/six-two/contributor-log-in/" data-item-type="Navigation" data-item-name="general-link">
+									Community Creator log in								</a>
+							</li>
+														<li class="footer__links-item">
+								<a href="https://www.contiki.com/six-two/newsletter-signup/" data-item-type="Navigation" data-item-name="general-link">
+									Newsletter signup								</a>
+							</li>
+												<li class="footer__links-item">
+						<a href="#" id="manageCookies">Manage cookies</a>
+					</li>
+				</ul>
+				
+<p class="contiki-cta">
+	Explore the world with
+	<span class="contiki-cta__logo"></span>
+	<a
+		href="https://www.contiki.com/"
+		class="contiki-cta__link"
+	>
+		contiki.com <span class="icon-arrow-right"></span>
+	</a>
+</p>			</div>
+
+			<nav class="footer__nav">
+
+				<h4 class="footer-heading">
+					Trips to				</h4>
+
+				<ul class="footer__nav-buttons">
+											<li class="footer__nav-buttons-item">
+							<a
+								class="footer__nav-buttons-link"
+								href="https://www.contiki.com/destinations/europe"
+							>
+								Europe							</a>
+						</li>
+												<li class="footer__nav-buttons-item">
+							<a
+								class="footer__nav-buttons-link"
+								href="https://www.contiki.com/destinations/asia"
+							>
+								Asia							</a>
+						</li>
+												<li class="footer__nav-buttons-item">
+							<a
+								class="footer__nav-buttons-link"
+								href="https://www.contiki.com/destinations/usa-canada"
+							>
+								USA & Canada							</a>
+						</li>
+												<li class="footer__nav-buttons-item">
+							<a
+								class="footer__nav-buttons-link"
+								href="https://www.contiki.com/destinations/australia"
+							>
+								Australia							</a>
+						</li>
+												<li class="footer__nav-buttons-item">
+							<a
+								class="footer__nav-buttons-link"
+								href="https://www.contiki.com/destinations/new-zealand"
+							>
+								New Zealand							</a>
+						</li>
+												<li class="footer__nav-buttons-item">
+							<a
+								class="footer__nav-buttons-link"
+								href="https://www.contiki.com/destinations/latin-america"
+							>
+								Latin America							</a>
+						</li>
+												<li class="footer__nav-buttons-item">
+							<a
+								class="footer__nav-buttons-link"
+								href="https://www.contiki.com/destinations/africa-the-middle-east"
+							>
+								Africa & The Middle East							</a>
+						</li>
+										</ul>
+
+			</nav>
+
+		</div>
+
+		<div class="footer__row footer__row--3">
+			<p class="footer__copyright">
+				&copy; Copyright 2025 Contiki. All rights reserved.
+			</p>
+		</div>
+
+	</div>
+</footer>
+
+<script type="speculationrules">
+{"prefetch":[{"source":"document","where":{"and":[{"href_matches":"\/six-two\/*"},{"not":{"href_matches":["\/six-two\/wp\/wp-*.php","\/six-two\/wp\/wp-admin\/*","\/six-two\/app\/uploads\/*","\/six-two\/app\/*","\/six-two\/app\/plugins\/*","\/six-two\/app\/themes\/theme\/*","\/six-two\/*\\?(.+)"]}},{"not":{"selector_matches":"a[rel~=\"nofollow\"]"}},{"not":{"selector_matches":".no-prefetch, .no-prefetch a"}}]},"eagerness":"conservative"}]}
+</script>
+<script src="https://www.contiki.com/six-two/app/themes/theme/assets/libraries/keen-slider/keen-slider.js?ver=6.8.5" defer></script><script type="text/javascript" src="https://lcw.prod.travcorpservices.com/js/ttc-leads-widget-vanilla.min.js" id="ttc-leads-widget-js"></script>
+
+</body>
+</html>
